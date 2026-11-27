@@ -38,6 +38,9 @@ class SoftmaxWithLoss:
         구현 순서:
             1) 수치 안정성을 위해 각 행에서 그 행의 최댓값을 뺍니다.
                (그래도 softmax 결과는 수학적으로 동일합니다. 왜 그런지 생각해 보세요.)
+               -> 소프트맥스는 지수 함수를 사용하는데, 지수 함수란 아주 큰 값을 쉽게 뱉습니다.
+               -> 그래서 inf가 돌아와서 오류가 발생합니다.
+               -> 어떤 정수를 더하거나 빼도 값이 전부 동일합니다.
             2) exp를 취하고 행 방향 합으로 나눠 확률을 만듭니다. 각 행의 합은 1이 됩니다.
             3) 확률을 self.y_prob에, 정답을 self.y_true에 저장합니다. backward에서 씁니다.
             4) 정답 클래스 확률의 log를 취해 부호를 바꾸고 batch 평균을 냅니다.
@@ -49,7 +52,28 @@ class SoftmaxWithLoss:
 
         검증: 모든 logits가 0이면 확률이 모두 1/10이므로 손실은 ln(10) = 2.3026 이 됩니다.
         """
-        # TODO: 위 1~4 순서대로 구현하세요.
+        # 1. 수치 안정성을 위해 각 행에서 그 행의 최댓값을 뺍니다.
+        max_value = np.max(logits, keepdims = True, axis = 1)
+        # 2. exp 를 취하고
+        exp_logits = np.exp(logits - max_value)
+
+        # 행 방향 합으로 나눠 확률을 만든다. 각 행의 합은 1이 된다.
+        sum_exp_logits = np.sum(exp_logits, keepdims = True, axis = 1)
+        y = exp_logits / sum_exp_logits
+
+        self.y_prob = y
+        self.y_true = y_true
+
+        batch_size = logits.shape[0]
+
+        # 정답 클래스 확률만 골라내려면 y_prob[np.arange(batch_size), y_true]를 씁니다.
+        right_class_percent = y[np.arange(batch_size), y_true]
+   
+        delta = 1e-7
+        right_class_percent = np.clip(right_class_percent, delta, 1.0)
+        answer = -np.mean(np.log(right_class_percent + delta))
+
+        return answer
         raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
 
     def backward(self):
@@ -58,10 +82,10 @@ class SoftmaxWithLoss:
             dx: (batch_size, num_classes) logits에 대한 gradient
 
         Softmax와 Cross Entropy를 묶으면 gradient는 다음과 같이 단순해집니다.
-
+ 
             dx = (예측 확률 - 정답 one-hot) / batch_size
 
-        구현 순서:
+        구현 순서: 
             1) self.y_prob를 복사합니다. (원본을 수정하면 안 됩니다)
             2) 각 샘플의 정답 클래스 위치에서 1을 뺍니다.
             3) batch_size로 나눕니다. forward에서 batch 평균을 냈으므로 여기서도 나눠야 합니다.
@@ -69,4 +93,11 @@ class SoftmaxWithLoss:
         검증: dx의 전체 합은 0에 가까워야 합니다. 왜 그런지 설명할 수 있어야 합니다.
         """
         # TODO: 위 1~3 순서대로 구현하세요.
+
+        copy_y_prob = np.copy(self.y_prob)
+
+        batch_size = self.y_prob.shape[0]
+        copy_y_prob[np.arange(batch_size), self.y_true] -= 1
+
+        return copy_y_prob / batch_size
         raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
