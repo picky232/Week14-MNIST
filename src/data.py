@@ -40,3 +40,5 @@ def load_mnist(data_dir="data"):
         y_test = data["y_test"]
 
     return (x_train, y_train), (x_test, y_test)
+
+#(a,b), (c,d) = load_mnist()
