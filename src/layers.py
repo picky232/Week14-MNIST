@@ -50,7 +50,13 @@ class Affine:
         """
         # TODO 1: backward에서 다시 써야 하므로 입력 x를 self.x에 저장하세요.
         # TODO 2: x @ W + b 를 계산해 반환하세요. b는 broadcasting으로 모든 행에 더해집니다.
-        raise NotImplementedError("Affine.forward를 구현하세요.")
+        
+        self.x = x                  # backward에서 다시 쓸꺼 저장
+        z = x @ self.W + self.b     # Affine 계산 공식 - forward 작업
+        return z
+        
+        # raise NotImplementedError("Affine.forward를 구현하세요.")
+      
 
     def backward(self, dout):
         """

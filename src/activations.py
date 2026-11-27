@@ -9,7 +9,6 @@
 
 import numpy as np
 
-
 class ReLU:
     """
     ReLU(Rectified Linear Unit) 활성화 함수.
@@ -35,7 +34,11 @@ class ReLU:
         """
         # TODO 1: x <= 0 인 위치를 self.mask에 저장하세요. (backward에서 사용합니다)
         # TODO 2: x를 복사한 뒤 mask 위치를 0으로 만들어 반환하세요.
-        raise NotImplementedError("ReLU.forward를 구현하세요.")
+        out = x.copy()
+        self.mask = (out <= 0)      # True, False 참 거짓 표를 활용하여 넣어줌
+        out[self.mask] = 0          # mask에서 True이면 음수라는 의미 -> 음수인것들 0으로 바꿔줌(Numpy 문법)
+        return out
+        # raise NotImplementedError("ReLU.forward를 구현하세요.")
 
     def backward(self, dout):
         """

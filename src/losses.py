@@ -50,7 +50,23 @@ class SoftmaxWithLoss:
         검증: 모든 logits가 0이면 확률이 모두 1/10이므로 손실은 ln(10) = 2.3026 이 됩니다.
         """
         # TODO: 위 1~4 순서대로 구현하세요.
-        raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
+        c = np.max(logits, axis=1, keepdims=True)         # 최대값 찾아서 빼려고
+        exp = np.exp(logits - c) # 오버 플로우 대책
+        sum_exp = np.sum(exp, axis=1, keepdims=True)      # axis 행마다(사진한장) 최대값 하나, keepdims(브로드 캐스팅)
+        y = exp / sum_exp
+
+        self.y_prob = y         # 소프트 맥스 결과
+        self.y_true = y_true    # 정답들 저장
+
+        dap = self.y_prob[np.arange(len(logits)), y_true] # 답이랑 같은 칸의 활성화 함수후의 값들만 뽑아옴 
+        dap = np.clip(dap, 1e-7, 1.0)
+        dap = - np.log(dap)
+        dap = np.sum(dap)
+        dap = dap/len(logits)
+
+        return dap
+
+        # raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
 
     def backward(self):
         """
