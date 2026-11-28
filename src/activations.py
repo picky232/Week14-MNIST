@@ -51,4 +51,9 @@ class ReLU:
         생각해 볼 점: 왜 forward의 mask를 그대로 재사용할 수 있을까요?
         """
         # TODO: forward에서 저장한 self.mask를 이용해 gradient가 흐를 위치만 남기세요.
-        raise NotImplementedError("ReLU.backward를 구현하세요.")
+
+        # forward때 loss값에 영향을 주지 않은 항목은 그대로 0을 곱해서 역전파에서 가중치 변경이 없도록함
+        result = dout * ~self.mask # mask가 현재 음수가 1, 양수가 0으로 되어있는데 반대로 계산해야함
+        print(result)
+        return result
+        # raise NotImplementedError("ReLU.backward를 구현하세요.")

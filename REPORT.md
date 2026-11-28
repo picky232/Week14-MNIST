@@ -13,14 +13,15 @@
 실제 실행한 batch의 shape를 채우세요.
 
 ```text
-x_batch                       (B, 784)
--> Affine 1                   (B, H)
--> ReLU                       (B, H)
--> Affine 2 / logits          (B, 10)
+B는 사진수, H는 뉴런수
+x_batch                       (B, 784) = 128, 784 
+-> Affine 1                   (B, H) = 128, 128
+-> ReLU                       (B, H) = 128, 128
+-> Affine 2 / logits          (B, 10) = 128, 10
 -> SoftmaxWithLoss            scalar
 
 loss
--> dlogits                    (B, 10)
+-> dlogits                    (B, 10) = 128, 10
 -> Affine 2 backward          dW2 / db2 / dx
 -> ReLU backward              (B, H)
 -> Affine 1 backward          dW1 / db1 / dx
@@ -33,7 +34,7 @@ loss
 
 ### 2.1 Affine
 
-- `x @ W + b`에서 각 배열의 shape:
+- `x @ W + b`에서 각 배열의 shape: 
 - `dW = x.T @ dout`이 되는 이유:
 - `db`를 batch 방향으로 합산하는 이유:
 - forward 입력을 저장해야 하는 이유:

@@ -85,4 +85,10 @@ class SoftmaxWithLoss:
         검증: dx의 전체 합은 0에 가까워야 합니다. 왜 그런지 설명할 수 있어야 합니다.
         """
         # TODO: 위 1~3 순서대로 구현하세요.
-        raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
+        correct = self.y_prob.copy() # 깊은 복사 - copy() 안하니까 
+        correct[np.arange(len(self.y_prob)), self.y_true] -= 1 # 정답에서만 1을 뺌
+        correct = correct / len(self.y_prob) # batch size로 나눠서 loss변화를 사진이 떠맡음
+
+        return correct
+
+        # raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
