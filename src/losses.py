@@ -71,7 +71,7 @@ class SoftmaxWithLoss:
    
         delta = 1e-7
         right_class_percent = np.clip(right_class_percent, delta, 1.0)
-        answer = -np.mean(np.log(right_class_percent + delta))
+        answer = -np.mean(np.log(right_class_percent))
 
         return answer
         raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
