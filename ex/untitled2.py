@@ -7,7 +7,7 @@ Created on Fri Nov 27 16:12:37 2026
 import numpy as np
 import matplotlib.pylab as plt
 
-a = np.array([[2,-3,4],[-5,6,7]])
-b = np.array([[1,2],[3,4],[5,6]])
-c = np.dot(a,b)
-d = a <= 0
+a= np.arange(5)
+true= [1,0,2,0,0]
+prob = np.array([[0.1, 0.2, 0.3],[0.1, 0.2, 0.3],[0.1, 0.2, 0.3],[0.1, 0.2, 0.3],[0.1, 0.2, 0.3]])
+b = prob[a,true]

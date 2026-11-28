@@ -49,8 +49,13 @@ class Affine:
             x (4, 784) @ W (784, 128) -> (4, 128), 여기에 b (128,)가 각 행에 더해집니다.
         """
         # TODO 1: backward에서 다시 써야 하므로 입력 x를 self.x에 저장하세요.
-        self.x = x
         # TODO 2: x @ W + b 를 계산해 반환하세요. b는 broadcasting으로 모든 행에 더해집니다.
+        # 입력 노드가 들어오면 이를 저장한다
+        # 입력 노드와 가중치를 내적하고 편향을 브로드캐스팅으로 합친다
+        
+        #backward에서 dL/dw = x 이므로 사용하기 위해 저장해놓는다
+        self.x = x
+        #(N,D) @ (D, K) + (K,) 순전파 연산
         return np.dot(self.x, self.W) + self.b
         raise NotImplementedError("Affine.forward를 구현하세요.")
 
@@ -70,13 +75,20 @@ class Affine:
             dW.shape == W.shape, db.shape == b.shape, dx.shape == x.shape
         """
         # TODO 1: self.dW를 계산하세요. forward에서 저장한 x와 dout을 사용합니다.
-        self.dW = self.x.T @ dout
+        
         # TODO 2: self.db를 계산하세요. bias는 batch의 모든 샘플에 더해졌으므로
         #         gradient는 batch 방향으로 합쳐야 합니다.
-        self.db = np.sum(dout, axis = 0)
         # TODO 3: dx를 계산해 반환하세요.
-        dx = dout @self.W.T
         
+        #dl/dx = dout dl/dw를 구해야하므로 함수가 w*x였으므로 (dl/dx) *(dx/dw) <-- x
+        
+        self.dW = self.x.T @ dout
+        #순전파에서 b 출력이 broadcast로 뿌려져 있었기 때문에 backward에서는 각 경로에서 들어온 값들을 합친다
+        #따라서 열축이 사라짐
+        self.db = np.sum(dout, axis = 0)
+        #dout shape (n, m)이므로
+        dx = dout @ self.W.T
+        #다음 dout 리턴
         return dx
         raise NotImplementedError("Affine.backward를 구현하세요.")
 

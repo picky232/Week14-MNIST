@@ -51,13 +51,36 @@ class SoftmaxWithLoss:
         검증: 모든 logits가 0이면 확률이 모두 1/10이므로 손실은 ln(10) = 2.3026 이 됩니다.
         """
         # TODO: 위 1~4 순서대로 구현하세요.
+        # [Softmax]
+        #   y_k = exp(z_k) / sum_j exp(z_j)          z: logits, y: 확률, k: 클래스 번호
+        #
+        # [Cross-Entropy] 샘플 1개
+        #   L = -sum_k t_k * log(y_k)                t: 정답 one-hot (정답 칸 1, 나머지 0)
+        #     = -log(y_c)                            c: 정답 클래스 (t가 0인 항은 사라짐)
+        #
+        # [Cross-Entropy] 배치 평균 (N개 샘플)
+        #   L = -(1/N) * sum_n log(y[n, c_n])        c_n: n번째 샘플의 정답 = y_true[n]
+        
+        #logits의 각 행의 최댓값은 loss의 최댓값이므로 
+        #배치 사이즈 미리 계산
+        batch_size = logits.shape[0]
         x = logits - np.max(logits, axis=1, keepdims= True)
         e = np.exp(x)
+        
+        #예측값 실측값 저장
         self.y_prob = e/np.sum(e, axis=1, keepdims= True)
         self.y_true = y_true
         
-        loss = -np.sum(np.log(np.clip(self.y_prob, 1e-7, 1.0))[np.arange(logits.shape[0]), y_true])/logits.shape[0]
-        
+ 
+        # -inf 방지 처리
+        limit_y_prob = np.clip(self.y_prob, 1e-7, 1.0)
+        # log(x)
+        y_prob_log = np.log(limit_y_prob)
+        # 원 핫 인코딩 정답칸의 확률 log shape(n,)
+        do_one_hot = y_prob_log[np.arange(batch_size),y_true]
+        #각 정답칸 다 더해서 평균
+        loss = -np.sum(do_one_hot)/batch_size
+                
         return loss
         raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
 
@@ -78,6 +101,24 @@ class SoftmaxWithLoss:
         검증: dx의 전체 합은 0에 가까워야 합니다. 왜 그런지 설명할 수 있어야 합니다.
         """
         # TODO: 위 1~3 순서대로 구현하세요.
+
+        # [logits로 풀어 쓰기]
+        #   L = -z_c + log(sum_j exp(z_j))
+        #
+        # [Gradient] dL/dz
+        #   dL/dz_k = y_k - t_k                      정답 칸: y_c - 1, 오답 칸: y_k
+        #   배치 평균이면 (y - t) / N
+        
+        y_prob = self.y_prob.copy()
+        # 배치 사이즈 미리 계산
+        batch_size = y_prob.shape[0]
+        
+        y_prob[np.arange(batch_size), self.y_true] -= 1
+        
+        dx = y_prob/batch_size
+        
+        
+        return dx
         
         raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
 
