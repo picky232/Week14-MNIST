@@ -77,7 +77,7 @@ class Affine:
         # TODO 2: self.db를 계산하세요. bias는 batch의 모든 샘플에 더해졌으므로
         #         gradient는 batch 방향으로 합쳐야 합니다.
         # TODO 3: dx를 계산해 반환하세요.
-        print(np.shape(self.x), np.shape(dout))
+        # print(np.shape(self.x), np.shape(dout))
         self.dW = self.x.T @ dout         # 가중치 변화비율
         self.db = np.sum(dout, axis=0)  # 편향 변화비율 - axis는 0번축을 없에겠다라는 뜻
         # x를 줄이려고 변화시킴
