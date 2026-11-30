@@ -56,8 +56,6 @@ def train(model, criterion, optimizer, x_train, y_train,
     Returns:
         loss_history: epoch별 평균 손실 리스트
     """
-    # 아래 한 줄은 구현을 시작할 때 삭제하세요.
-    raise NotImplementedError("train()의 TODO 1~4를 구현하세요.")
 
     rng = np.random.default_rng(seed)
     loss_history = []
@@ -69,18 +67,34 @@ def train(model, criterion, optimizer, x_train, y_train,
         for x_batch, y_batch in iterate_minibatches(x_train, y_train, batch_size, rng=rng):
             # TODO 1 (Forward): model에 x_batch를 학습 모드로 통과시켜 logits를 얻으세요.
             #                   힌트: model.forward(..., train=True)
-            logits = None
-
+            
             # TODO 2 (Loss): criterion으로 logits와 y_batch의 손실을 계산해 loss에 담으세요.
-            loss = None
+            
+            
 
             # TODO 3 (Backward): criterion.backward()로 출력층 gradient를 만든 뒤
             #                    model.backward()에 넘기세요. 이 호출로 model.grads가 채워집니다.
-
+            
             # TODO 4 (Update): optimizer로 model.params를 model.grads만큼 갱신하세요.
-
+            
+            #모델 twolayernet 레이어 구성
+            # affine->relu->affine (사이사이에 정규화랑 드롭아웃 구성 가능)
+            
+            #network.py의 forward랑 pridict쪽 보세 true 해주는 이유는 드롭아웃이랑 배치 정규화
+            #예측때는 꺼야함
+            logits = model.forward(x_batch, train=True) 
+            #criterion은 softmaxloss 구현한거 forward하면 loss 나옴
+            loss = criterion.forward(logits, y_batch)
+            # softmaxloss의 dx 계산 손실을 logits로 미분한 값
+            dout = criterion.backward()
+            # layer dx 오차 역전파 network 보면 레이어 쌓은거 reversed하고 그 레이어의 backward로
+            #오차 역전파 함
+            model.backward(dout)
+            # 가중치 업데이트
+            optimizer.update(model.params, model.grads)
+            
             batch_losses.append(loss)
-
+        #각 epoch 마다 손실률 계산(미니 배치 손실 평균 오차)
         epoch_loss = float(np.mean(batch_losses))
         loss_history.append(epoch_loss)
 
