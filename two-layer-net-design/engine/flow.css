@@ -1,0 +1,14 @@
+/* 길 조각: 선은 늘 보이고, 진행 중인 요청이 쓰는 조각만 굵게 (live.js 가 g 에 is-hot 을 붙인다) */
+#lk .link{transition:stroke-width .25s}
+.is-hot>.link{stroke-width:3.4}
+/* 꺼졌거나 제외된 백엔드로 가는 길 */
+.is-cut>.link{stroke:var(--bad-ink);stroke-width:2;stroke-dasharray:7 6}
+.is-cut.is-hot>.link{stroke-width:3.2}
+/* 부하가 넘친 블록(hot)과 꺼진 블록(dead)의 색. 꺼진 블록은 아이콘 대신 빨간 × */
+:root{--hot-a:#f8d3cd;--hot-b:#f0b8b0;--hot-c:#df9a91;--hot-d:#cc8078;--dead-a:#dcd6cf;--dead-b:#cdc6be;--dead-c:#bab2a9;--dead-d:#a69d94}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--hot-a:#7a4440;--hot-b:#6c3c38;--hot-c:#5d3431;--hot-d:#4f2c29;--dead-a:#4b4641;--dead-b:#423e39;--dead-c:#3a3632;--dead-d:#322f2b}}
+:root[data-theme="dark"]{--hot-a:#7a4440;--hot-b:#6c3c38;--hot-c:#5d3431;--hot-d:#4f2c29;--dead-a:#4b4641;--dead-b:#423e39;--dead-c:#3a3632;--dead-d:#322f2b}
+.is-dead .ico{stroke:var(--bad-ink);stroke-width:2.6} .is-dead .name,.is-dead .sub{opacity:.6}
+.gp-t{fill:var(--line-strong);opacity:.55}
+/* 게이지: 블록 옆의 막대. 칸은 종이색, 채움 색은 live.js 가 hsl 로 정한다 */
+#ga{pointer-events:none}

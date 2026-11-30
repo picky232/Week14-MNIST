@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2층 신경망 학습 과정</title>
+<script>
+  // 저장된 테마를 그리기 전에 적용 (깜빡임 방지)
+  try { const t = localStorage.getItem('sv-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+  /* ===== 토큰 (style-guide.md 2·3장) — 페이지마다 바꾸지 않는다 ===== */
+  :root{
+    color-scheme: dark;
+    --bg:#0f1115; --surface:#171a21; --surface-2:#1f232c; --border:#2c313c;
+    --text:#e8eaef; --text-2:#aab1be; --text-3:#8a92a1;
+    --accent:#8b9bff; --on-accent:#0b0d12;
+    --role-a:#38bdf8; --role-b:#34d399; --data:#fbbf24; --warn:#f87171;
+    --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  :root[data-theme="light"]{
+    color-scheme: light;
+    --bg:#f6f7f9; --surface:#ffffff; --surface-2:#f0f2f5; --border:#dde1e7;
+    --text:#1a1d23; --text-2:#4b5260; --text-3:#5c6370;
+    --accent:#4338ca; --on-accent:#ffffff;
+    --role-a:#075985; --role-b:#065f46; --data:#854d0e; --warn:#b91c1c;
+  }
+
+  /* ===== 기본 ===== */
+  *,*::before,*::after{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:400 15px/1.65 var(--font);
+    word-break:keep-all; overflow-wrap:anywhere;
+    transition:background .2s,color .2s;
+  }
+  a{color:var(--accent);}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px;}
+  section{margin:56px 0;}
+  h1,h2,h3{line-height:1.3;margin:0;}
+  h1{font-size:32px;letter-spacing:-.01em;margin:8px 0 12px;}
+  h2{font-size:24px;margin-bottom:8px;}
+  h3{font-size:17px;margin-bottom:8px;}
+  p{margin:0 0 12px;}
+  .kicker{font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--accent);}
+  .lead{font-size:17px;color:var(--text-2);max-width:68ch;}
+  .sec-desc{color:var(--text-2);max-width:68ch;margin-bottom:20px;}
+  .muted{color:var(--text-3);}
+  .small{font-size:13px;}
+  b,strong{font-weight:700;}
+
+  /* ===== 상단 바 + 테마 토글 ===== */
+  .topbar{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);}
+  .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;}
+  .topbar-title{font-size:13px;font-weight:700;color:var(--text-2);min-width:0;}
+
+  /* ===== 레이아웃 ===== */
+  .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
+  .grid>*,.row>*{min-width:0;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;min-width:0;}
+  .card>:last-child{margin-bottom:0;}
+
+  /* ===== 칩 · 콜아웃 ===== */
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:1.5;padding:2px 10px;border-radius:999px;white-space:nowrap;color:var(--text-2);background:var(--surface-2);border:1px solid var(--border);}
+  .chip.a{color:var(--role-a);background:color-mix(in srgb,var(--role-a) 14%,transparent);border-color:color-mix(in srgb,var(--role-a) 35%,transparent);}
+  .chip.b{color:var(--role-b);background:color-mix(in srgb,var(--role-b) 14%,transparent);border-color:color-mix(in srgb,var(--role-b) 35%,transparent);}
+  .chip.data{color:var(--data);background:color-mix(in srgb,var(--data) 14%,transparent);border-color:color-mix(in srgb,var(--data) 35%,transparent);}
+  .chip.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);border-color:color-mix(in srgb,var(--warn) 35%,transparent);}
+  .callout{border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;padding:14px 16px;background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
+  .callout.warn{border-left-color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface));}
+
+  /* ===== 코드 · 표 ===== */
+  code{font-family:var(--mono);font-size:.9em;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:1px 6px;}
+  pre.code{margin:0;padding:12px 0;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;font:13px/1.7 var(--mono);}
+  pre.code .ln{display:block;padding:0 16px 0 28px;text-indent:-12px;white-space:pre-wrap;border-left:3px solid transparent;}
+  pre.code .ln.hl{background:color-mix(in srgb,var(--data) 16%,transparent);border-left-color:var(--data);}
+  pre.code .cm{color:var(--text-3);}
+  .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px;}
+  table{border-collapse:collapse;width:100%;font-size:15px;}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:top;}
+  th{font-size:13px;color:var(--text-3);background:var(--surface-2);}
+  tr:last-child td{border-bottom:0;}
+
+  /* ===== 버튼 · 진행 바 ===== */
+  button{font:inherit;font-size:14px;font-weight:600;line-height:1.4;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 14px;cursor:pointer;transition:border-color .2s,background .2s;}
+  button:hover:not(:disabled){border-color:var(--text-3);}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+  button.ghost{background:transparent;}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  .progress{height:4px;background:var(--surface-2);border-radius:999px;overflow:hidden;}
+  .progress>i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s;}
+
+  /* ===== 단계형 설명 ===== */
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .step-count{font-size:13px;color:var(--text-3);font-variant-numeric:tabular-nums;margin-left:auto;}
+  .phases{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0;}
+  .phases button{font-size:13px;padding:4px 12px;border-radius:999px;}
+  .phases button.on{border-color:var(--accent);color:var(--accent);}
+  .explain{display:grid;grid-template-columns:72px 1fr;gap:8px 12px;margin:16px 0;}
+  .explain dt{font-size:13px;font-weight:700;color:var(--text-3);padding-top:2px;}
+  .explain dd{margin:0;}
+  .explain dt.ifnot{color:var(--warn);}
+  @media (max-width:520px){ .explain{grid-template-columns:1fr;gap:2px;} .explain dd{margin-bottom:10px;} }
+  .changed{animation:flash .8s ease;}
+  @keyframes flash{0%{box-shadow:0 0 0 3px var(--data);}100%{box-shadow:0 0 0 0 transparent;}}
+
+  /* ===== 확인 질문 ===== */
+  details.quiz{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 16px;}
+  details.quiz+details.quiz{margin-top:8px;}
+  details.quiz summary{cursor:pointer;font-weight:600;}
+  details.quiz[open] summary{margin-bottom:8px;}
+  .summary-list{margin:0;padding-left:20px;}
+  .summary-list li+li{margin-top:6px;}
+  footer{border-top:1px solid var(--border);padding:24px 0 48px;color:var(--text-3);font-size:13px;}
+
+  @media (prefers-reduced-motion: reduce){ *{animation:none !important;transition:none !important;} }
+
+  /* ===== 페이지 전용 ===== */
+  /* 큰 그림 흐름도 */
+  .flow{display:flex;align-items:stretch;gap:8px;}
+  .flow-node{flex:1 1 0;min-width:0;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center;}
+  .flow-node .t{font-weight:700;}
+  .flow-node .d{font-size:13px;color:var(--text-2);margin-top:4px;}
+  .flow-node.a{border-color:color-mix(in srgb,var(--role-a) 50%,transparent);}
+  .flow-node.a .t{color:var(--role-a);}
+  .flow-node.b{border-color:color-mix(in srgb,var(--role-b) 50%,transparent);}
+  .flow-node.b .t{color:var(--role-b);}
+  .flow-node.dt{border-color:color-mix(in srgb,var(--data) 50%,transparent);}
+  .flow-node.dt .t{color:var(--data);}
+  .flow-arrow{flex:0 0 auto;align-self:center;color:var(--text-3);font-weight:700;}
+  .flow-arrow::before{content:"→";}
+  @media (max-width:760px){ .flow{flex-direction:column;} .flow-arrow::before{content:"↓";} }
+
+  /* 비유 대응표 */
+  .map{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface);}
+  .map-row{display:grid;grid-template-columns:170px minmax(0,1fr) minmax(0,1.3fr);gap:16px;padding:14px 20px;border-top:1px solid var(--border);align-items:start;}
+  .map-row>*{min-width:0;}
+  .map-head{background:var(--surface-2);font-size:13px;font-weight:700;color:var(--text-3);border-top:0;padding:10px 20px;}
+  .map-fn{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+  .map-ana{font-weight:600;}
+  .map-real{color:var(--text-2);}
+  @media (max-width:760px){
+    .map-row{grid-template-columns:1fr;gap:4px;}
+    .map-head{display:none;}
+    .map-ana::before{content:"비유 · ";color:var(--text-3);font-weight:700;}
+    .map-real::before{content:"실제 · ";color:var(--text-3);font-weight:700;}
+  }
+
+  /* 개념 카드: 비유 먼저, 정확한 정의 아래 */
+  .concept h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .concept .ana{color:var(--text-2);margin-bottom:10px;}
+  .concept .ana::before{content:"비유";display:inline-block;font-size:13px;font-weight:700;color:var(--data);margin-right:8px;}
+  .concept .def{border-top:1px dashed var(--border);padding-top:10px;}
+  .concept .def::before{content:"정확히는";display:block;font-size:13px;font-weight:700;color:var(--accent);margin-bottom:4px;}
+  .concept .ex{margin-top:10px;font:13px/1.7 var(--mono);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;white-space:pre-wrap;}
+  .who .where{font-size:13px;color:var(--text-3);margin-bottom:8px;}
+  .who ul{margin:0;padding-left:18px;color:var(--text-2);}
+  .who li+li{margin-top:4px;}
+
+  /* 시뮬레이터: 층 파이프라인 */
+  .pipe{display:flex;align-items:stretch;gap:6px;}
+  .pnode{flex:1 1 0;min-width:0;border:1px solid var(--border);border-radius:8px;padding:10px 8px;text-align:center;background:var(--surface-2);transition:border-color .3s,background .3s;}
+  .pnode .t{font-weight:700;font-size:15px;}
+  .pnode .d{font-size:13px;color:var(--text-3);}
+  .pnode.on-f{border-color:var(--role-a);background:color-mix(in srgb,var(--role-a) 14%,var(--surface));}
+  .pnode.on-f .t{color:var(--role-a);}
+  .pnode.on-b{border-color:var(--role-b);background:color-mix(in srgb,var(--role-b) 14%,var(--surface));}
+  .pnode.on-b .t{color:var(--role-b);}
+  .pnode.on-u{border-color:var(--data);background:color-mix(in srgb,var(--data) 14%,var(--surface));}
+  .pnode.on-u .t{color:var(--data);}
+  .parrow{flex:0 0 auto;align-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--text-3);}
+  .parrow .ar{font-weight:700;font-size:15px;}
+  .parrow .sh{font-family:var(--mono);}
+  .dirline{margin-top:12px;font-size:13px;font-weight:700;}
+  .dirline.f{color:var(--role-a);} .dirline.b{color:var(--role-b);} .dirline.u{color:var(--data);}
+  @media (max-width:760px){
+    .pipe{flex-direction:column;}
+    .parrow{flex-direction:row;gap:8px;}
+    .parrow .ar{transform:rotate(90deg);}
+  }
+
+  /* 시뮬레이터: 행렬 */
+  .eq{display:flex;flex-wrap:wrap;align-items:center;gap:12px;}
+  .eq+.eq,.calc+.eq{margin-top:16px;padding-top:16px;border-top:1px dashed var(--border);}
+  .eq-title{width:100%;font-size:13px;font-weight:700;color:var(--text-3);}
+  .op{font:700 17px/1 var(--mono);color:var(--text-2);}
+  .mat-wrap{--mk:var(--text-3);min-width:0;border-radius:8px;padding:8px;border:1px solid transparent;}
+  .mat-wrap.f{--mk:var(--role-a);} .mat-wrap.g{--mk:var(--role-b);} .mat-wrap.p{--mk:var(--text-2);}
+  .mat-wrap.out{border-color:color-mix(in srgb,var(--mk) 45%,transparent);background:color-mix(in srgb,var(--mk) 6%,transparent);}
+  .mat-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;}
+  .mat-head .nm{font:700 15px/1.3 var(--mono);color:var(--mk);}
+  .mat{display:inline-grid;gap:4px;padding:4px 8px;border-left:2px solid var(--mk);border-right:2px solid var(--mk);border-radius:4px;}
+  .cell{font:13px/1.5 var(--mono);text-align:right;min-width:60px;padding:3px 6px;border-radius:6px;background:var(--surface-2);border:1px solid transparent;color:var(--text);font-variant-numeric:tabular-nums;}
+  button.cell{cursor:pointer;font-weight:400;}
+  .cell.hl{border-color:var(--data);background:color-mix(in srgb,var(--data) 18%,var(--surface-2));}
+  .cell.sel{border-color:var(--data);background:color-mix(in srgb,var(--data) 30%,var(--surface-2));font-weight:700;}
+  .cell.masked{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface-2));}
+  .cell.pick{border-color:var(--data);color:var(--data);font-weight:700;}
+  .mat-real{font-size:13px;color:var(--text-3);margin-top:4px;}
+  .rowsum{font-size:13px;color:var(--text-3);margin-top:4px;font-family:var(--mono);}
+  .calc{margin-top:16px;padding:12px 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--data) 45%,transparent);background:color-mix(in srgb,var(--data) 8%,var(--surface));font:13px/1.7 var(--mono);}
+  .calc .h{font-family:var(--font);font-weight:700;color:var(--data);display:block;margin-bottom:2px;}
+  .pix{display:flex;gap:4px;}
+  .pix i{display:grid;place-items:center;width:40px;height:40px;border-radius:6px;border:1px solid var(--border);font:13px var(--mono);font-style:normal;}
+  .imgcard{display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
+  .bigarrow{font-size:17px;color:var(--text-3);font-weight:700;}
+
+  /* 같은 배열 공유 그림 */
+  .share{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:16px;}
+  .share-box{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface-2);}
+  .share-box.bad{border-color:color-mix(in srgb,var(--warn) 50%,transparent);}
+  .share-box.good{border-color:color-mix(in srgb,var(--role-b) 50%,transparent);}
+  .share-box .ttl{font-size:13px;font-weight:700;margin-bottom:8px;}
+  .share-box.bad .ttl{color:var(--warn);} .share-box.good .ttl{color:var(--role-b);}
+  .ref{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px;}
+  .ref code{white-space:nowrap;}
+  .arr{font:13px var(--mono);border:1px solid var(--border);border-radius:6px;padding:2px 8px;background:var(--surface);}
+  .arr.new{border-color:var(--role-b);color:var(--role-b);}
+  .arr.old{border-color:var(--warn);color:var(--warn);}
+
+  /* 메모리 패널 */
+  .mem{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin-top:16px;}
+  .mem-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0;}
+  .mem-card .box-title{font-size:13px;font-weight:700;color:var(--text-3);margin-bottom:8px;}
+  .mrow{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font-size:13px;}
+  .mrow+.mrow{margin-top:6px;}
+  .mrow .k{font-family:var(--mono);font-weight:700;}
+  .mrow .v{color:var(--text-2);}
+  .mrow .v.empty{color:var(--text-3);}
+  .mrow.on-f{border-color:color-mix(in srgb,var(--role-a) 50%,transparent);}
+  .mrow.on-g{border-color:color-mix(in srgb,var(--role-b) 50%,transparent);}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+
+  /* 헷갈리는 점 */
+  .qa .q{display:flex;gap:10px;align-items:flex-start;font-size:17px;font-weight:700;margin-bottom:10px;}
+  .qa .q::before{content:"Q";flex:0 0 auto;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-size:14px;}
+  .qa p{color:var(--text-2);}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <span class="topbar-title">StudyVisualization · 딥러닝 기초</span>
+    <button id="themeBtn" class="ghost" type="button"></button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <div class="kicker">딥러닝 기초 · NumPy 2층 신경망 (MNIST)</div>
+    <h1>신경망 학습: 계산하고, 채점하고, 거꾸로 따라가서, 고친다</h1>
+    <p class="lead">손글씨 숫자를 맞히는 2층 신경망이 한 번 배우는 과정을 실제 숫자로 따라간다. Forward(값 계산) → Loss(채점) → Backward(원인 추적) → Update(수정)의 네 단계에서 배열마다 shape가 어떻게 바뀌는지, 각 층이 무엇을 저장했다가 왜 다시 쓰는지까지 본다.</p>
+    <div class="row" style="margin-top:16px">
+      <span class="chip a">Forward 값</span><span class="chip b">Backward gradient</span><span class="chip data">지금 계산하는 칸</span><span class="chip warn">ReLU가 막은 칸</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>왜 필요할까</h2>
+    <p class="sec-desc">손글씨 "7"을 알아보는 규칙을 <code>if</code>문으로 직접 짜려고 하면 금방 막힌다. 사람마다 기울기도, 굵기도, 획 모양도 다르기 때문이다. 그래서 규칙을 사람이 쓰지 않는다. 규칙을 <b>숫자 표(가중치 W)</b>로 두고, 예측이 틀린 만큼 그 숫자를 <b>자동으로 조금씩 고치는</b> 과정을 수만 번 반복한다. 이 반복이 학습이다.</p>
+    <div class="card">
+      <div class="flow">
+        <div class="flow-node a"><div class="t">이미지</div><div class="d">784개의 밝기 숫자</div></div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-node a"><div class="t">① Forward</div><div class="d">W로 곱하고 더해서 숫자별 점수 10개</div></div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-node dt"><div class="t">② Loss</div><div class="d">정답과 비교해서 벌점 1개</div></div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-node b"><div class="t">③ Backward</div><div class="d">W를 어느 쪽으로 바꿔야 벌점이 줄지 계산</div></div>
+        <div class="flow-arrow" aria-hidden="true"></div>
+        <div class="flow-node dt"><div class="t">④ Update</div><div class="d">W를 그 방향으로 조금 고침 → ①로</div></div>
+      </div>
+      <div class="callout" style="margin-top:16px">이번 과제에서 직접 구현하는 것은 이 네 단계의 부품이다. <code>Affine</code>, <code>ReLU</code>, <code>SoftmaxWithLoss</code>의 forward와 backward, <code>SGD.update</code>, 그리고 이 넷을 잇는 <code>train()</code>이다.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>공장 조립 라인으로 비유하면</h2>
+    <p class="sec-desc">신경망은 원자재(이미지)가 기계 여러 대를 차례로 지나 제품(예측)이 되는 조립 라인이다. 기계마다 손잡이(가중치)가 달려 있고, 품질 검사에서 받은 벌점을 보고 손잡이를 고친다.</p>
+    <div class="map">
+      <div class="map-row map-head"><div>과제 용어</div><div>조립 라인으로 치면</div><div>실제로 하는 일</div></div>
+      <div class="map-row"><div class="map-fn"><code>x</code></div><div class="map-ana">라인에 들어가는 원자재</div><div class="map-real">이미지 B장을 펼친 (B, 784) 배열. 한 행이 이미지 한 장이다</div></div>
+      <div class="map-row"><div class="map-fn"><code>W</code><code>b</code></div><div class="map-ana">기계에 달린 손잡이 설정값</div><div class="map-real">학습으로 바뀌는 숫자들(파라미터). 처음엔 무작위 값이다</div></div>
+      <div class="map-row"><div class="map-fn"><code>Affine</code></div><div class="map-ana">재료를 정해진 비율로 섞는 기계</div><div class="map-real"><code>x @ W + b</code>. 입력을 가중합해서 새 특징으로 바꾼다</div></div>
+      <div class="map-row"><div class="map-fn"><code>ReLU</code></div><div class="map-ana">음수 불량품을 걸러내는 거름망</div><div class="map-real">0 이하는 0으로, 양수는 그대로. 어디를 걸렀는지 기록해 둔다</div></div>
+      <div class="map-row"><div class="map-fn"><code>logits</code></div><div class="map-ana">완성품 후보별 점수표</div><div class="map-real">숫자 0~9 각각의 점수. 아직 확률이 아니다</div></div>
+      <div class="map-row"><div class="map-fn"><code>SoftmaxWithLoss</code></div><div class="map-ana">품질 검사관</div><div class="map-real">점수를 확률로 바꾸고, 정답 확률이 낮을수록 큰 벌점(loss)을 준다</div></div>
+      <div class="map-row"><div class="map-fn"><code>backward</code></div><div class="map-ana">벌점의 원인을 라인 끝에서부터 거꾸로 추적</div><div class="map-real">연쇄 법칙으로 각 손잡이의 gradient를 출력층부터 입력층 쪽으로 구한다</div></div>
+      <div class="map-row"><div class="map-fn"><code>gradient</code></div><div class="map-ana">"이 손잡이를 살짝 올리면 벌점이 얼마나 늘까"를 적은 메모</div><div class="map-real">loss를 파라미터로 미분한 값. W와 같은 shape의 배열이다</div></div>
+      <div class="map-row"><div class="map-fn"><code>SGD</code><code>lr</code></div><div class="map-ana">메모를 보고 손잡이를 반대쪽으로 조금 돌림</div><div class="map-real"><code>W -= lr * dW</code>. lr(학습률)은 한 번에 돌리는 양이다</div></div>
+      <div class="map-row"><div class="map-fn"><code>-=</code> 제자리 갱신</div><div class="map-ana">기계에 달린 진짜 손잡이를 돌려야 한다</div><div class="map-real">새 도면(새 배열)만 그리면 기계(레이어)는 옛 설정 그대로 돈다</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>먼저 알아야 할 기초 6가지</h2>
+    <p class="sec-desc">아래 시뮬레이터에 계속 나오는 말들이다. 카드마다 비유로 감을 잡고, 아래 "정확히는"에서 실제 정의를 확인한다.</p>
+    <div class="grid">
+      <div class="card concept">
+        <h3>배열과 shape</h3>
+        <div class="ana">엑셀 표가 몇 행 몇 열인지 적은 것.</div>
+        <div class="def">shape는 NumPy 배열의 각 축 길이를 담은 튜플이다. <code>(B, 784)</code>는 B행 784열이다. 이 과제에서는 <b>행 = 샘플 하나</b>, 열 = 특징(픽셀이나 뉴런) 하나로 약속한다.</div>
+        <div class="ex">x.shape   # (128, 784)
+b.shape   # (128,)  축이 하나뿐인 벡터</div>
+      </div>
+      <div class="card concept">
+        <h3>행렬곱 <code>@</code></h3>
+        <div class="ana">장바구니(수량 목록) × 가격표 = 총액. 같은 품목끼리 곱해서 전부 더한다.</div>
+        <div class="def"><code>(n, k) @ (k, m) → (n, m)</code>. 결과의 <code>C[i][j]</code>는 A의 i번째 행과 B의 j번째 열을 같은 위치끼리 곱해서 더한 값(내적)이다. 그래서 <b>가운데 k가 같아야</b> 곱할 수 있다.</div>
+        <div class="ex">(2,3) @ (3,2) → (2,2)  ✓
+(2,3) @ (2,3) → 에러   ✗</div>
+      </div>
+      <div class="card concept">
+        <h3>Broadcasting</h3>
+        <div class="ana">반 학생 모두의 점수에 똑같이 가산점 5점을 더하기.</div>
+        <div class="def">shape가 다른 두 배열을 연산하면 NumPy가 뒤쪽 축부터 맞춰 본다. <code>(2,3) + (3,)</code>이면 b를 행마다 복사한 것처럼 더한다. 실제로 복사하지는 않는다. 그래서 <code>x @ W + b</code>에서 b는 모든 샘플에 똑같이 더해진다.</div>
+        <div class="ex">[[1,2,3],[4,5,6]] + [10,20,30]
+→ [[11,22,33],[14,25,36]]</div>
+      </div>
+      <div class="card concept">
+        <h3>미분과 gradient</h3>
+        <div class="ana">손잡이를 아주 살짝 돌렸을 때 벌점이 얼마나, 어느 방향으로 변하는지.</div>
+        <div class="def"><code>dW[i][j] = ∂L/∂W[i][j]</code>는 W의 그 칸 하나만 아주 조금 올렸을 때 loss가 변하는 비율이다. 양수면 올릴수록 loss가 커지고, 음수면 줄어든다. 모든 칸에 대해 구하므로 <b>dW.shape == W.shape</b>다.</div>
+        <div class="ex">dW[0][0] = −0.17
+→ W[0][0]을 올리면 loss가 준다</div>
+      </div>
+      <div class="card concept">
+        <h3>연쇄 법칙 (chain rule)</h3>
+        <div class="ana">환율 계산. 원→달러 환율과 달러→엔 환율을 곱하면 원→엔 환율이 된다.</div>
+        <div class="def">L이 z를 거쳐 W에 영향을 주면 <code>∂L/∂W = ∂L/∂z × ∂z/∂W</code>다. 그래서 각 층은 뒤에서 받은 gradient(<code>dout</code>)에 자기 몫의 미분만 곱해서 앞으로 넘기면 된다. 층마다 <code>backward(dout)</code> 모양이 같은 이유다.</div>
+        <div class="ex">dout(뒤에서 옴) × 내 미분 → 앞으로</div>
+      </div>
+      <div class="card concept">
+        <h3>미니배치 · epoch · 학습률</h3>
+        <div class="ana">문제집 6만 문제를 128문제씩 풀고 채점한다. 한 권을 다 풀면 1회독. 틀린 만큼 공부법을 얼마나 바꿀지가 학습률.</div>
+        <div class="def">미니배치는 한 번의 4단계에 쓰는 샘플 묶음(B개)이다. epoch는 전체 데이터를 한 바퀴 도는 것이다. 학습률 lr은 update에서 gradient에 곱하는 보폭이다. 너무 크면 loss가 튀고, 너무 작으면 느리게 준다.</div>
+        <div class="ex">60000 / 128 ≈ 469번 update = 1 epoch</div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:32px">과제 코드에 나오는 등장인물</h3>
+    <div class="grid" style="margin-top:12px">
+      <div class="card who"><h3><code>Affine</code></h3><div class="where">src/layers.py:17 · 직접 구현</div><ul><li>forward: 입력 <code>x</code>를 저장하고 <code>x @ W + b</code></li><li>backward: <code>dW</code>, <code>db</code>를 채우고 <code>dx</code>를 돌려준다</li></ul></div>
+      <div class="card who"><h3><code>ReLU</code></h3><div class="where">src/activations.py:13 · 직접 구현</div><ul><li>forward: 막은 위치를 <code>mask</code>로 저장</li><li>backward: 같은 <code>mask</code> 위치의 gradient를 0으로</li></ul></div>
+      <div class="card who"><h3><code>SoftmaxWithLoss</code></h3><div class="where">src/losses.py:16 · 직접 구현</div><ul><li>forward: 확률 <code>y_prob</code>와 정답 <code>y_true</code>를 저장하고 loss 하나를 돌려준다</li><li>backward: 인자 없이 <code>(확률 − 정답) / B</code></li></ul></div>
+      <div class="card who"><h3><code>TwoLayerNet</code></h3><div class="where">src/network.py:22 · 제공</div><ul><li><code>params</code>: W1, b1, W2, b2</li><li>레이어가 params와 <b>같은 배열</b>을 받는다 (network.py:61)</li><li>backward가 <code>grads</code>를 채운다</li></ul></div>
+      <div class="card who"><h3><code>SGD</code></h3><div class="where">src/optimizers.py:16 · 직접 구현</div><ul><li><code>update(params, grads)</code></li><li>모든 key를 <code>-=</code>로 제자리 갱신</li></ul></div>
+      <div class="card who"><h3><code>train()</code></h3><div class="where">src/training.py:39 · TODO 1~4</div><ul><li>미니배치마다 Forward → Loss → Backward → Update를 순서대로 호출한다</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>단계별로 따라가기</h2>
+    <p class="sec-desc">실제 MNIST는 (B, 784) → (B, 128) → (B, 10)이라 화면에 숫자가 다 들어가지 않는다. 그래서 <b>샘플 2개, 픽셀 3개, 은닉 뉴런 2개, 클래스 3개</b>로 줄인 같은 구조를 돌린다. 계산 규칙과 코드는 완전히 같고, 각 배열 옆에 실제 MNIST shape를 같이 적었다.</p>
+    <div class="card">
+      <div class="controls">
+        <button id="btnFirst" type="button">⏮ 처음</button>
+        <button id="btnPrev" type="button">◀ 이전</button>
+        <button id="btnPlay" type="button" class="primary">▶ 자동재생</button>
+        <button id="btnNext" type="button">다음 ▶</button>
+        <span class="step-count" id="stepCount"></span>
+      </div>
+      <div class="progress" style="margin-top:12px"><i id="progressBar"></i></div>
+      <div class="phases" id="phases"></div>
+      <h3 id="stepTitle" style="margin-top:16px"></h3>
+      <dl class="explain" id="explain"></dl>
+      <pre class="code" id="stepCode"></pre>
+    </div>
+    <div id="stage" style="margin-top:16px">
+      <div class="card">
+        <div class="pipe" id="pipe"></div>
+        <div class="dirline" id="dirline"></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div id="eqArea"></div>
+      </div>
+      <div class="legend">
+        <span class="chip a">Forward 값</span><span class="chip b">gradient</span><span class="chip">파라미터</span><span class="chip data">계산 중인 칸</span><span class="chip warn">ReLU가 막은 칸</span>
+      </div>
+      <div class="mem" id="mem"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>헷갈리는 점</h2>
+    <div class="grid">
+      <div class="card qa">
+        <div class="q">logits와 확률은 뭐가 달라?</div>
+        <p>logits는 마지막 Affine이 낸 <b>점수</b>다. 음수도 되고, 합이 1일 필요도 없다. Softmax를 지나야 0~1 사이이면서 합이 1인 <b>확률</b>이 된다. 다만 Softmax는 크기 순서를 바꾸지 않으므로, "무슨 숫자인지 고르기"만 할 때는 logits에 바로 <code>argmax</code>를 써도 결과가 같다.</p>
+      </div>
+      <div class="card qa">
+        <div class="q">최댓값을 빼도 왜 결과가 같아?</div>
+        <p><code>e^(z−c) / Σe^(z−c)</code>에서 분자와 분모에 똑같이 <code>e^(−c)</code>가 곱해져 약분된다. 그래서 값은 그대로이고, exp에 들어가는 가장 큰 수가 0이 되어 <code>exp(1000) = inf</code> 같은 넘침이 사라진다.</p>
+      </div>
+      <div class="card qa">
+        <div class="q">dW는 왜 하필 <code>x.T @ dout</code>이야?</div>
+        <p>shape 퍼즐로 보면 바로 나온다. dW는 W와 같은 <code>(in, out)</code>이어야 하고, 가진 재료는 <code>x (B, in)</code>과 <code>dout (B, out)</code>이다. 둘을 곱해 <code>(in, out)</code>이 되는 방법은 <code>(in, B) @ (B, out)</code> 하나뿐이다. 뜻으로 보면, W[k][j]가 샘플마다 준 영향(x[b][k] × dout[b][j])을 B개 샘플에 걸쳐 더하는 것이다.</p>
+      </div>
+      <div class="card qa">
+        <div class="q">db는 왜 batch 방향으로 더해?</div>
+        <p>b는 한 벌뿐인데 forward에서 모든 샘플(행)에 똑같이 더해졌다. 그래서 b 하나를 바꾸면 B개 샘플이 모두 영향을 받고, 그 영향을 모두 합친 것이 db다. 합치면 shape도 <code>(B, out)</code>에서 b와 같은 <code>(out,)</code>이 된다.</p>
+      </div>
+      <div class="card qa">
+        <div class="q">dlogits의 합은 왜 0이야?</div>
+        <p>각 행이 <code>(확률들 − one-hot) / B</code>인데, 확률들의 합은 1이고 one-hot의 합도 1이다. 그래서 행마다 합이 0이고, 전부 더해도 0이다. 뜻으로는 정답 점수를 올리는 만큼 오답 점수를 내리라는 말이다.</p>
+      </div>
+      <div class="card qa">
+        <div class="q">gradient가 맞는지는 어떻게 알아?</div>
+        <p><code>gradient_check</code>(training.py:94)가 파라미터 한 칸을 <code>±1e-5</code>만큼 직접 움직여서 loss 변화를 잰다(수치 미분). 그 값이 backward 결과와 상대 오차 <code>1e-6</code> 안에서 같으면 통과다. 이 페이지의 W2[0][0]은 수치 미분 <span id="numCheck"></span>로 같다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>핵심 정리</h2>
+    <div class="card">
+      <ul class="summary-list">
+        <li><b>Forward</b>는 값을 계산하면서, backward에 필요한 재료(<code>x</code>, <code>mask</code>, <code>y_prob</code>)를 각 층에 저장해 둔다.</li>
+        <li><b>Backward</b>는 <code>(확률 − 정답)/B</code>에서 시작해 층을 거꾸로 지나며, 각 층이 "받은 gradient × 내 미분"을 앞으로 넘기고 dW, db를 남긴다. 결과의 shape는 항상 원래 배열과 같다.</li>
+        <li><b>Update</b>는 <code>W -= lr * dW</code>로 레이어와 공유하는 배열을 제자리에서 고친다. 이 네 단계를 미니배치마다 반복하면 loss가 줄어든다.</li>
+      </ul>
+    </div>
+    <h3 style="margin-top:24px">확인 질문</h3>
+    <details class="quiz"><summary>1. x가 (64, 784), W1이 (784, 128)일 때 a1과 dW1의 shape은?</summary><p>a1은 <code>(64, 784) @ (784, 128)</code> → <code>(64, 128)</code>이다. dW1은 W1과 같은 <code>(784, 128)</code>이다. <code>x.T @ dout</code> = <code>(784, 64) @ (64, 128)</code>로 계산해도 같다.</p></details>
+    <details class="quiz"><summary>2. ReLU forward 입력이 [[−0.1, 0.9]]였고 뒤에서 dout = [[0.5, 0.5]]가 왔다. ReLU backward 결과는?</summary><p><code>[[0, 0.5]]</code>다. −0.1 칸은 forward 때 막혔으므로(mask = True) 입력을 조금 바꿔도 출력이 계속 0이라, gradient도 0이다.</p></details>
+    <details class="quiz"><summary>3. 학습 전 모든 logits가 0이면 첫 loss는 얼마이고, 왜 그 값인가?</summary><p>exp(0) = 1이 10개라 확률이 모두 1/10이다. 정답 확률도 0.1이므로 loss = −log(0.1) = ln(10) ≈ 2.3026이다. 첫 loss가 이 근처가 아니면 forward 구현부터 의심한다.</p></details>
+    <details class="quiz"><summary>4. SGD에서 <code>params[k] = params[k] - lr * g</code>로 쓰면 무슨 일이 생기나?</summary><p>오른쪽 계산 결과로 <b>새 배열</b>이 만들어지고, dict의 key만 새 배열을 가리킨다. 레이어(<code>affine.W</code>)는 여전히 옛 배열을 보고 있어서 forward 결과가 바뀌지 않고, loss도 줄지 않는다. <code>-=</code>는 기존 배열 안의 숫자를 바꾸므로 둘이 함께 바뀐다.</p></details>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  출처: 과제 저장소 <code>README.md</code>, <code>REPORT.md</code>, <code>src/layers.py</code>, <code>src/activations.py</code>, <code>src/losses.py</code>, <code>src/network.py</code>, <code>src/optimizers.py</code>, <code>src/training.py</code><br>
+  <a href="https://numpy.org/doc/stable/reference/generated/numpy.matmul.html">NumPy 문서 · numpy.matmul</a> ·
+  <a href="https://numpy.org/doc/stable/user/basics.broadcasting.html">NumPy 문서 · Broadcasting</a> ·
+  <a href="https://cs231n.github.io/linear-classify/">CS231n · Softmax 분류기와 수치 안정성</a> ·
+  <a href="https://cs231n.github.io/optimization-2/">CS231n · Backpropagation</a><br>
+  예시 숫자는 이 페이지의 JavaScript가 직접 계산하며, 같은 값을 NumPy로 따로 계산해 대조했다 (loss 0.6845 → 0.4533).
+</div></footer>
+
+<script>
+/* ===== 테마 토글 ===== */
+const themeBtn = document.getElementById('themeBtn');
+function paintThemeBtn(){
+  const dark = document.documentElement.dataset.theme !== 'light';
+  themeBtn.textContent = dark ? '☀ 라이트' : '☾ 다크';
+  themeBtn.setAttribute('aria-label', dark ? '라이트 모드로 전환' : '다크 모드로 전환');
+}
+themeBtn.onclick = () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('sv-theme', next); } catch (e) {}
+  paintThemeBtn();
+};
+paintThemeBtn();
+
+/* ===== 작은 행렬 계산 (NumPy와 같은 규칙) ===== */
+const mm = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
+const T = A => A[0].map((_, j) => A.map(r => r[j]));
+const addb = (A, b) => A.map(r => r.map((v, j) => v + b[j]));
+const colsum = A => A[0].map((_, j) => A.reduce((s, r) => s + r[j], 0));
+const map2 = (A, f) => A.map((r, i) => r.map((v, j) => f(v, i, j)));
+const B_ = 2, LR = 0.5;
+const X = [[1.0, 0.0, 0.5], [0.0, 1.0, 0.5]];
+const Y = [0, 2];
+const P0 = { W1: [[0.5, -0.4], [-0.3, 0.8], [0.2, 0.6]], b1: [0.1, -0.2], W2: [[1.0, -0.5, 0.2], [-0.6, 0.4, 0.9]], b2: [0.0, 0.1, -0.1] };
+
+function forward(P){
+  const a1 = addb(mm(X, P.W1), P.b1);
+  const mask = map2(a1, v => v <= 0);
+  const h = map2(a1, v => v <= 0 ? 0 : v);
+  const z = addb(mm(h, P.W2), P.b2);
+  const zmax = z.map(r => Math.max(...r));
+  const zs = z.map((r, i) => r.map(v => v - zmax[i]));
+  const e = map2(zs, Math.exp);
+  const p = e.map(r => { const s = r.reduce((a, b) => a + b, 0); return r.map(v => v / s); });
+  const pick = Y.map((c, i) => Math.min(1, Math.max(1e-7, p[i][c])));
+  const terms = pick.map(v => -Math.log(v));
+  const loss = terms.reduce((a, b) => a + b, 0) / B_;
+  return { a1, mask, h, z, zmax, zs, e, p, pick, terms, loss };
+}
+const F = forward(P0);
+const onehot = Y.map(c => [0, 1, 2].map(j => j === c ? 1 : 0));
+const pm1 = map2(F.p, (v, i, j) => v - onehot[i][j]);
+const dz = map2(pm1, v => v / B_);
+const dW2 = mm(T(F.h), dz), db2 = colsum(dz), dh = mm(dz, T(P0.W2));
+const da1 = map2(dh, (v, i, j) => F.mask[i][j] ? 0 : v);
+const dW1 = mm(T(X), da1), db1 = colsum(da1);
+const G = { W1: dW1, b1: db1, W2: dW2, b2: db2 };
+const upd = (W, g) => Array.isArray(W[0]) ? map2(W, (v, i, j) => v - LR * g[i][j]) : W.map((v, j) => v - LR * g[j]);
+const P1 = { W1: upd(P0.W1, dW1), b1: upd(P0.b1, db1), W2: upd(P0.W2, dW2), b2: upd(P0.b2, db2) };
+const F1 = forward(P1);
+
+// 수치 미분으로 dW2[0][0] 확인 (training.py의 gradient_check와 같은 방식)
+const numeric = (() => { const eps = 1e-5, W = structuredClone(P0.W2);
+  W[0][0] += eps; const lp = forward({ ...P0, W2: W }).loss;
+  W[0][0] -= 2 * eps; const lmn = forward({ ...P0, W2: W }).loss;
+  return (lp - lmn) / (2 * eps); })();
+
+// NumPy로 따로 계산한 값과 대조
+const near = (a, b, t = 1e-4) => Math.abs(a - b) < t;
+console.assert(near(F.loss, 0.684511), 'loss 불일치', F.loss);
+console.assert(near(F1.loss, 0.453311), '갱신 후 loss 불일치', F1.loss);
+console.assert(near(dW2[0][0], -0.166137) && near(db1[1], -0.198271), 'gradient 불일치');
+console.assert(near(dz.flat().reduce((a, b) => a + b, 0), 0, 1e-12), 'dlogits 합이 0이 아님');
+console.assert(Math.abs(numeric - dW2[0][0]) / (Math.abs(numeric) + Math.abs(dW2[0][0])) < 1e-6, 'gradient check 실패');
+console.assert(near(-Math.log(0.1), 2.302585), 'ln(10)');
+
+/* ===== 그리기 도구 ===== */
+function fmt(v, d){ if (typeof v === 'boolean') return v ? 'True' : 'False';
+  const r = Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v; return (r < 0 ? '−' : '') + Math.abs(r).toFixed(d); }
+function pfmt(v, d){ const s = fmt(v, d); return s.startsWith('−') ? `(${s})` : s; }
+function shapeOf(A){ return Array.isArray(A[0]) ? `(${A.length},${A[0].length})` : `(${A.length},)`; }
+function esc(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// 행렬 하나. o: {kind:'f'|'g'|'p', d:자릿수, real:'MNIST shape', out:결과인지, cell:(i,j)=>클래스, pick:선택 가능한 eq id, note}
+function M(name, A, o = {}){
+  const rows = Array.isArray(A[0]) ? A : [A], d = o.d ?? 2, cols = rows[0].length;
+  const cells = rows.map((r, i) => r.map((v, j) => {
+    const c = o.cell ? o.cell(Array.isArray(A[0]) ? i : 0, j) : '';
+    const ii = Array.isArray(A[0]) ? i : 0;
+    return o.pick
+      ? `<button type="button" class="cell ${c}" data-eq="${o.pick}" data-i="${ii}" data-j="${j}" aria-label="${esc(name)}[${ii}][${j}] 계산 보기">${fmt(v, d)}</button>`
+      : `<span class="cell ${c}">${fmt(v, d)}</span>`;
+  }).join('')).join('');
+  return `<div class="mat-wrap ${o.kind || 'f'}${o.out ? ' out' : ''}" data-out="${o.out ? 1 : ''}">
+    <div class="mat-head"><span class="nm">${esc(name)}</span><span class="chip">${shapeOf(A)}</span></div>
+    <div class="mat" style="grid-template-columns:repeat(${cols},auto)">${cells}</div>
+    ${o.real ? `<div class="mat-real">MNIST: ${o.real}</div>` : ''}
+    ${o.note ? `<div class="rowsum">${o.note}</div>` : ''}
+  </div>`;
+}
+const op = t => `<span class="op" aria-hidden="true">${t}</span>`;
+
+/* 행렬곱 결과 칸을 누르면 그 칸의 계산식을 보여준다 */
+const sel = { aff1: [0, 0], aff2: [0, 0], aff2b: [0, 0], aff1b: [0, 0] };
+function mmCalc(Cname, Aname, A, Bname, Bm, i, j, bias, C){
+  const terms = A[i].map((v, k) => `${pfmt(v, 2)}×${pfmt(Bm[k][j], 4)}`).join(' + ');
+  return `<div class="calc"><span class="h">${Cname}[${i}][${j}] = ${Aname}의 ${i}번째 행 · ${Bname}의 ${j}번째 열${bias ? ' + 편향' : ''}</span>` +
+    `${terms}${bias ? ` + ${pfmt(bias[j], 2)}` : ''} = <b>${fmt(C[i][j], 4)}</b><br><span class="muted">결과 칸을 누르면 다른 칸의 계산도 볼 수 있다.</span></div>`;
+}
+const rowHl = (si, sj) => (i, j) => i === si ? 'hl' : '';
+const colHl = (si, sj) => (i, j) => j === sj ? 'hl' : '';
+const oneHl = (si, sj) => (i, j) => i === si && j === sj ? 'sel' : '';
+
+/* ===== 단계별 본문 그림 ===== */
+const EQ = {
+  input(s){
+    const pix = r => `<div class="pix">${r.map(v => `<i style="background:color-mix(in srgb,var(--text) ${Math.round(v * 85)}%,var(--surface-2));color:${v > .6 ? 'var(--bg)' : 'var(--text)'}">${v.toFixed(1)}</i>`).join('')}</div>`;
+    return `<div class="eq"><div class="eq-title">이미지 → 숫자 배열 (실제는 28×28 = 784픽셀, 여기선 3픽셀)</div>
+      <div class="imgcard"><span class="small muted">샘플 0 · 정답 0</span>${pix(X[0])}<span class="small muted">샘플 1 · 정답 2</span>${pix(X[1])}</div>
+      <span class="bigarrow" aria-hidden="true">⟹</span>
+      ${M('x', X, { kind: 'f', d: 1, out: 1, real: '(B, 784)' })}
+      ${M('y', Y, { kind: 'p', d: 0, out: 1, real: '(B,) 0~9 정수' })}</div>
+      <div class="eq"><div class="eq-title">무작위로 시작하는 파라미터 (network.py:49, He 초기화)</div>
+      ${M('W1', s.params.W1, { kind: 'p', real: '(784, 128)' })}${M('b1', s.params.b1, { kind: 'p', real: '(128,)' })}
+      ${M('W2', s.params.W2, { kind: 'p', real: '(128, 10)' })}${M('b2', s.params.b2, { kind: 'p', real: '(10,)' })}</div>`;
+  },
+  aff1(){
+    const [i, j] = sel.aff1;
+    return `<div class="eq"><div class="eq-title">a1 = x @ W1 + b1 · 가운데 3이 같아서 곱할 수 있다</div>
+      ${M('x', X, { kind: 'f', d: 1, cell: rowHl(i, j), real: '(B, 784)' })}${op('@')}
+      ${M('W1', P0.W1, { kind: 'p', cell: colHl(i, j), real: '(784, 128)' })}${op('+')}
+      ${M('b1', P0.b1, { kind: 'p', cell: (a, b) => b === j ? 'hl' : '', real: '(128,) 행마다 더함' })}${op('=')}
+      ${M('a1', F.a1, { kind: 'f', out: 1, cell: oneHl(i, j), pick: 'aff1', real: '(B, 128)' })}</div>
+      ${mmCalc('a1', 'x', X, 'W1', P0.W1, i, j, P0.b1, F.a1)}`;
+  },
+  relu(){
+    const m = (i, j) => F.mask[i][j] ? 'masked' : '';
+    return `<div class="eq"><div class="eq-title">h = ReLU(a1) · 0 이하인 칸(빨강)을 0으로</div>
+      ${M('a1', F.a1, { kind: 'f', cell: m, real: '(B, 128)' })}<span class="bigarrow" aria-hidden="true">⟹</span>
+      ${M('mask (a1 ≤ 0)', F.mask, { kind: 'p', out: 1, cell: m, real: '(B, 128) 저장' })}
+      ${M('h', F.h, { kind: 'f', out: 1, cell: m, real: '(B, 128)' })}</div>
+      <div class="calc"><span class="h">통과한 칸과 막힌 칸</span>a1[0][0] = 0.70 > 0 → 그대로 0.70<br>a1[0][1] = −0.30 ≤ 0 → 0 (mask = True)<br>a1[1][0] = −0.10 ≤ 0 → 0 (mask = True)<br>a1[1][1] = 0.90 > 0 → 그대로 0.90</div>`;
+  },
+  aff2(){
+    const [i, j] = sel.aff2;
+    return `<div class="eq"><div class="eq-title">logits = h @ W2 + b2 · 열 하나가 클래스(숫자) 하나</div>
+      ${M('h', F.h, { kind: 'f', cell: rowHl(i, j), real: '(B, 128)' })}${op('@')}
+      ${M('W2', P0.W2, { kind: 'p', cell: colHl(i, j), real: '(128, 10)' })}${op('+')}
+      ${M('b2', P0.b2, { kind: 'p', cell: (a, b) => b === j ? 'hl' : '', real: '(10,)' })}${op('=')}
+      ${M('logits z', F.z, { kind: 'f', out: 1, cell: oneHl(i, j), pick: 'aff2', real: '(B, 10)' })}</div>
+      ${mmCalc('z', 'h', F.h, 'W2', P0.W2, i, j, P0.b2, F.z)}`;
+  },
+  softmax(){
+    const sums = F.p.map(r => fmt(r.reduce((a, b) => a + b, 0), 2));
+    return `<div class="eq"><div class="eq-title">점수 → 확률: ① 행 최댓값 빼기 ② exp ③ 행 합으로 나누기</div>
+      ${M('z', F.z, { kind: 'f', note: `행 최댓값 ${F.zmax.map(v => fmt(v, 2)).join(', ')}` })}${op('①')}
+      ${M('z − max', F.zs, { kind: 'f', note: '행마다 가장 큰 값이 0' })}${op('②')}
+      ${M('exp', F.e, { kind: 'f', d: 4, note: '모두 양수, 최대 1' })}${op('③')}
+      ${M('y_prob', F.p, { kind: 'f', d: 4, out: 1, real: '(B, 10)', note: `행 합 = ${sums.join(', ')}` })}</div>`;
+  },
+  loss(){
+    const pk = (i, j) => j === Y[i] ? 'pick' : '';
+    return `<div class="eq"><div class="eq-title">정답 칸 확률만 골라서 −log, 그리고 평균</div>
+      ${M('y_prob', F.p, { kind: 'f', d: 4, cell: pk, real: '(B, 10)' })}
+      ${M('y_true', Y, { kind: 'p', d: 0, real: '(B,)' })}</div>
+      <div class="calc"><span class="h">y_prob[np.arange(B), y_true] → 노란 칸</span>
+      샘플 0: −log(${fmt(F.pick[0], 4)}) = ${fmt(F.terms[0], 4)}<br>
+      샘플 1: −log(${fmt(F.pick[1], 4)}) = ${fmt(F.terms[1], 4)}<br>
+      loss = (${fmt(F.terms[0], 4)} + ${fmt(F.terms[1], 4)}) / 2 = <b>${fmt(F.loss, 4)}</b><br>
+      <span class="muted">비교: 아무것도 모를 때(10클래스 균등) −log(0.1) = ln(10) = 2.3026</span></div>`;
+  },
+  dz(){
+    const pk = (i, j) => j === Y[i] ? 'pick' : '';
+    const sum = dz.flat().reduce((a, b) => a + b, 0);
+    return `<div class="eq"><div class="eq-title">dlogits = (y_prob − one-hot) / B</div>
+      ${M('y_prob', F.p, { kind: 'f', d: 4, cell: pk })}${op('−')}
+      ${M('one-hot', onehot, { kind: 'p', d: 0, cell: pk })}${op('÷ 2')}${op('=')}
+      ${M('dz', dz, { kind: 'g', d: 4, out: 1, cell: pk, real: '(B, 10)', note: `전체 합 = ${fmt(sum, 4)}` })}</div>
+      <div class="calc"><span class="h">부호 읽기</span>정답 칸 dz[0][0] = ${fmt(dz[0][0], 4)} (음수) → 이 점수를 올리면 loss가 준다<br>오답 칸 dz[0][1] = ${fmt(dz[0][1], 4)} (양수) → 이 점수를 내리면 loss가 준다</div>`;
+  },
+  aff2b(){
+    const [i, j] = sel.aff2b, hT = T(F.h);
+    return `<div class="eq"><div class="eq-title">① dW2 = h.T @ dout · 저장해 둔 h를 여기서 쓴다</div>
+      ${M('h.T', hT, { kind: 'f', cell: rowHl(i, j), real: '(128, B)' })}${op('@')}
+      ${M('dout', dz, { kind: 'g', d: 4, cell: colHl(i, j), real: '(B, 10)' })}${op('=')}
+      ${M('dW2', dW2, { kind: 'g', d: 4, out: 1, cell: oneHl(i, j), pick: 'aff2b', real: '(128, 10) = W2.shape' })}</div>
+      ${mmCalc('dW2', 'h.T', hT, 'dout', dz, i, j, null, dW2)}
+      <div class="eq"><div class="eq-title">② db2 = dout.sum(axis=0) · 샘플 방향(세로)으로 합</div>
+      ${M('dout', dz, { kind: 'g', d: 4 })}${op('Σ↓')}
+      ${M('db2', db2, { kind: 'g', d: 4, out: 1, real: '(10,) = b2.shape' })}</div>
+      <div class="eq"><div class="eq-title">③ dx = dout @ W2.T · ReLU로 넘길 gradient</div>
+      ${M('dout', dz, { kind: 'g', d: 4 })}${op('@')}
+      ${M('W2.T', T(P0.W2), { kind: 'p', real: '(10, 128)' })}${op('=')}
+      ${M('dh', dh, { kind: 'g', d: 4, out: 1, real: '(B, 128) = h.shape' })}</div>`;
+  },
+  relub(){
+    const m = (i, j) => F.mask[i][j] ? 'masked' : '';
+    return `<div class="eq"><div class="eq-title">forward 때 저장한 mask 위치의 gradient를 0으로</div>
+      ${M('dh', dh, { kind: 'g', d: 4, cell: m, real: '(B, 128)' })}${op('mask 칸→0')}
+      ${M('mask', F.mask, { kind: 'p', cell: m })}${op('=')}
+      ${M('da1', da1, { kind: 'g', d: 4, out: 1, cell: m, real: '(B, 128)' })}</div>
+      <div class="calc"><span class="h">왜 0인가</span>a1[0][1] = −0.30은 조금 바꿔도 ReLU 출력이 계속 0이다 → loss에 영향 없음 → gradient 0<br>a1[0][0] = 0.70은 바꾼 만큼 출력도 바뀐다(기울기 1) → dh가 그대로 흐른다</div>`;
+  },
+  aff1b(){
+    const [i, j] = sel.aff1b, xT = T(X);
+    return `<div class="eq"><div class="eq-title">① dW1 = x.T @ dout · Affine2와 똑같은 코드</div>
+      ${M('x.T', xT, { kind: 'f', d: 1, cell: rowHl(i, j), real: '(784, B)' })}${op('@')}
+      ${M('dout', da1, { kind: 'g', d: 4, cell: colHl(i, j), real: '(B, 128)' })}${op('=')}
+      ${M('dW1', dW1, { kind: 'g', d: 4, out: 1, cell: oneHl(i, j), pick: 'aff1b', real: '(784, 128) = W1.shape' })}</div>
+      ${mmCalc('dW1', 'x.T', xT, 'dout', da1, i, j, null, dW1)}
+      <div class="eq"><div class="eq-title">② db1 = dout.sum(axis=0)</div>
+      ${M('dout', da1, { kind: 'g', d: 4 })}${op('Σ↓')}
+      ${M('db1', db1, { kind: 'g', d: 4, out: 1, real: '(128,) = b1.shape' })}
+      <span class="small muted" style="max-width:32ch">dx = dout @ W1.T도 계산되지만, 첫 층이라 더 넘길 곳이 없어 쓰지 않는다.</span></div>`;
+  },
+  sgd(){
+    return `<div class="eq"><div class="eq-title">W2 ← W2 − lr × dW2 (lr = ${LR})</div>
+      ${M('W2', P0.W2, { kind: 'p' })}${op('−')}${op(String(LR) + ' ×')}
+      ${M('dW2', dW2, { kind: 'g', d: 4 })}${op('=')}
+      ${M('W2 (갱신)', P1.W2, { kind: 'p', d: 4, out: 1 })}</div>
+      <div class="eq"><div class="eq-title">W1, b1, b2도 같은 규칙</div>
+      ${M('W1 (갱신)', P1.W1, { kind: 'p', d: 4, out: 1 })}${M('b1 (갱신)', P1.b1, { kind: 'p', d: 4, out: 1 })}${M('b2 (갱신)', P1.b2, { kind: 'p', d: 4, out: 1 })}</div>
+      <div class="share">
+        <div class="share-box good"><div class="ttl">✓ params[key] -= lr * grads[key]</div>
+          <div class="ref"><code>model.params['W2']</code><span aria-hidden="true">──▶</span><span class="arr new">배열 #1 (숫자만 바뀜)</span></div>
+          <div class="ref"><code>affine2.W</code><span aria-hidden="true">──▶</span><span class="arr new">배열 #1 (같은 것)</span></div>
+          <p class="small muted" style="margin:8px 0 0">배열 하나를 둘이 같이 가리킨다. 안의 숫자를 바꾸면 레이어도 새 값을 본다.</p></div>
+        <div class="share-box bad"><div class="ttl">✗ params[key] = params[key] - lr * grads[key]</div>
+          <div class="ref"><code>model.params['W2']</code><span aria-hidden="true">──▶</span><span class="arr new">배열 #2 (새로 생김)</span></div>
+          <div class="ref"><code>affine2.W</code><span aria-hidden="true">──▶</span><span class="arr old">배열 #1 (옛 값 그대로)</span></div>
+          <p class="small muted" style="margin:8px 0 0">dict만 새 배열로 바뀌고, forward에 쓰이는 레이어는 옛 배열을 계속 쓴다. loss가 줄지 않는다.</p></div>
+      </div>`;
+  },
+  again(){
+    const pk = (i, j) => j === Y[i] ? 'pick' : '';
+    return `<div class="eq"><div class="eq-title">같은 배치를 고친 파라미터로 다시 forward</div>
+      ${M('y_prob (전)', F.p, { kind: 'f', d: 4, cell: pk })}<span class="bigarrow" aria-hidden="true">⟹</span>
+      ${M('y_prob (후)', F1.p, { kind: 'f', d: 4, out: 1, cell: pk })}</div>
+      <div class="calc"><span class="h">한 번 배운 결과</span>
+      loss: ${fmt(F.loss, 4)} → <b>${fmt(F1.loss, 4)}</b><br>
+      샘플 0의 정답(0) 확률: ${fmt(F.p[0][0], 4)} → <b>${fmt(F1.p[0][0], 4)}</b><br>
+      샘플 1의 정답(2) 확률: ${fmt(F.p[1][2], 4)} → <b>${fmt(F1.p[1][2], 4)}</b></div>`;
+  },
+};
+
+/* ===== 단계 정의: 바뀌는 것만 apply에 적는다 (style-guide.md 6장) ===== */
+const initial = {
+  node: [], dir: 'f', eq: 'input', params: structuredClone(P0), pver: '초기값',
+  cache: { 'Affine1.x': null, 'ReLU.mask': null, 'Affine2.x': null, 'Softmax.y_prob · y_true': null },
+  grads: { W1: null, b1: null, W2: null, b2: null }, losses: [],
+};
+const steps = [
+  { phase:'준비', title:'1. 손글씨 이미지를 숫자 배열로 편다',
+    what:'28×28 이미지는 밝기(0~1) 숫자 784개다. 이것을 한 줄로 펴고 B장을 쌓으면 (B, 784) 배열 x가 된다. 정답 y는 샘플마다 숫자 하나(0~9)다. 파라미터 W, b는 무작위 값으로 시작한다.',
+    why:'신경망은 그림을 "보는" 게 아니라 숫자를 곱하고 더할 뿐이다. 그래서 이미지를 숫자 표로 바꿔야 계산을 시작할 수 있다. 한 행에 샘플 하나를 두면, 여러 장을 행렬곱 한 번으로 동시에 처리할 수 있다.',
+    ifnot:'행과 열을 뒤집어 (784, B)로 넣으면 x @ W1에서 가운데 숫자가 맞지 않아 shape 에러가 난다.',
+    code:['x_batch.shape   // → (B, 784), 여기서는 (2, 3)', 'y_batch         // → [0, 2]  정답 클래스 번호'],
+    apply(s){ s.node = [0]; s.dir = 'f'; s.eq = 'input'; } },
+  { phase:'Forward', title:'2. Affine1: x @ W1 + b1',
+    what:'x의 각 행(샘플)과 W1의 각 열을 내적해서 은닉값 a1을 만든다. b1은 모든 행에 똑같이 더해진다(broadcasting). 노란 a1 칸을 누르면 그 칸의 계산식이 나온다.',
+    why:'W1의 열 하나는 "어떤 픽셀을 얼마나 중요하게 볼지"를 적은 가중치 묶음이다. 내적은 입력이 그 패턴과 얼마나 맞는지를 점수 하나로 만든다. 입력 x는 backward에서 dW1을 구할 때 다시 필요하므로 self.x에 저장한다.',
+    ifnot:'self.x를 저장하지 않으면 backward 때 dW = x.T @ dout을 계산할 재료가 없다.',
+    code:['!self.x = x                    // backward에서 쓸 재료', '!return x @ self.W + self.b    // (2,3)@(3,2) → (2,2), b는 각 행에 더해짐'],
+    apply(s){ s.node = [1]; s.eq = 'aff1'; s.cache['Affine1.x'] = 'x 저장 (2,3)'; } },
+  { phase:'Forward', title:'3. ReLU: 0 이하는 0으로 막는다',
+    what:'a1에서 0 이하인 칸(빨강)을 0으로 바꿔 h를 만든다. 어느 칸을 막았는지 mask(True = 막음)로 기억한다.',
+    why:'Affine만 여러 번 쌓으면 (x@W1)@W2 = x@(W1@W2)라서 결국 Affine 하나와 같다. 층을 쌓은 의미가 없어진다. 중간에 꺾이는 함수(비선형)를 끼워야 복잡한 모양을 표현할 수 있다. mask는 backward에서 같은 칸을 막을 때 그대로 다시 쓴다.',
+    ifnot:'x.copy() 없이 입력을 직접 고치면 호출한 쪽이 가진 a1까지 바뀐다. 같은 배열이기 때문이다 (test_relu가 이것을 검사한다).',
+    code:['!self.mask = (x <= 0)', '!out = x.copy(); out[self.mask] = 0   // 입력은 건드리지 않는다'],
+    apply(s){ s.node = [2]; s.eq = 'relu'; s.cache['ReLU.mask'] = 'mask 저장 (2,2)'; } },
+  { phase:'Forward', title:'4. Affine2: 클래스별 점수(logits)',
+    what:'같은 Affine을 W2, b2로 한 번 더 써서 (2,3) 점수 z를 만든다. 열 하나가 클래스 하나다. MNIST에서는 (B, 10)으로 숫자 0~9의 점수다.',
+    why:'마지막 층의 출력 개수를 클래스 수에 맞추면, 칸 하나가 "이 샘플이 그 숫자일 점수"가 된다. 이 값은 아직 확률이 아니다. 음수도 되고 합이 1도 아니다.',
+    ifnot:'logits를 확률로 착각하고 바로 log를 취하면 음수 점수에서 nan이 나온다.',
+    code:['!logits = model.forward(x_batch, train=True)   // training.py TODO 1', 'self.x = x  // Affine2도 자기 입력 h를 저장한다'],
+    apply(s){ s.node = [3]; s.eq = 'aff2'; s.cache['Affine2.x'] = 'h 저장 (2,2)'; } },
+  { phase:'Loss', title:'5. Softmax: 점수를 확률로 바꾼다',
+    what:'행마다 최댓값을 빼고, exp를 취하고, 행 합으로 나눈다. 결과 y_prob는 모두 0~1이고 행마다 합이 1이다.',
+    why:'exp는 항상 양수라서 음수 점수도 양수가 되고, 행 합으로 나누면 비율(확률)이 된다. 최댓값을 빼도 분자·분모가 똑같이 e^(−max)배 되어 약분되므로 결과는 같다. 대신 exp에 들어가는 가장 큰 값이 0이 되어 넘침이 없다.',
+    ifnot:'최댓값을 빼지 않으면 logits가 클 때 exp가 inf가 되고, inf / inf = nan이 된다.',
+    code:['!z = logits - logits.max(axis=1, keepdims=True)', '!e = np.exp(z); y_prob = e / e.sum(axis=1, keepdims=True)'],
+    apply(s){ s.node = [4]; s.eq = 'softmax'; } },
+  { phase:'Loss', title:'6. Cross Entropy: 정답 확률로 벌점을 매긴다',
+    what:'샘플마다 정답 칸 확률(노랑)만 골라 −log를 취하고, 배치 평균을 낸다. 이 하나의 숫자가 loss다.',
+    why:'정답 확률이 1이면 −log(1) = 0으로 벌점이 없고, 0에 가까울수록 벌점이 한없이 커진다. 그래서 "정답 칸에 확률을 몰아주라"는 목표 하나만 남는다. backward에서 쓰려고 y_prob와 y_true를 저장한다.',
+    ifnot:'확률 0에 log를 취하면 −inf가 된다. 그래서 np.clip으로 하한을 둔다. log(p + 1e-7)처럼 더하면 backward 식과 어긋나 gradient check가 실패할 수 있다.',
+    code:['!self.y_prob, self.y_true = y_prob, y_true', '!p = np.clip(y_prob[np.arange(B), y_true], 1e-7, 1.0)', '!loss = -np.log(p).mean()   // → ' + fmt(F.loss, 4)],
+    apply(s){ s.eq = 'loss'; s.cache['Softmax.y_prob · y_true'] = 'y_prob (2,3), y_true (2,)'; s.losses.push(fmt(F.loss, 4)); } },
+  { phase:'Backward', title:'7. 출력층 gradient: (확률 − 정답) / B',
+    what:'y_prob를 복사하고, 샘플마다 정답 칸에서 1을 빼고, B = 2로 나눈다. 이것이 loss를 logits로 미분한 dz다. 여기서부터 화살표가 거꾸로 간다.',
+    why:'Softmax와 Cross Entropy를 한 층으로 묶으면 미분이 이 한 줄로 정리된다. 부호가 방향이다. 정답 칸은 음수(점수를 올리면 loss가 준다), 오답 칸은 양수다. forward에서 평균(÷B)을 냈으니 미분에도 ÷B가 붙는다.',
+    ifnot:'÷B를 빼면 gradient가 B배 커져 gradient check가 틀린다. y_prob 원본을 직접 고치면 저장해 둔 확률이 망가진다.',
+    code:['!dx = self.y_prob.copy()', '!dx[np.arange(B), self.y_true] -= 1', '!return dx / B      // 전체 합 → 0'],
+    apply(s){ s.dir = 'b'; s.node = [4]; s.eq = 'dz'; } },
+  { phase:'Backward', title:'8. Affine2 backward: dW2, db2, 그리고 앞으로 넘길 dx',
+    what:'받은 dout(= dz)으로 세 가지를 만든다. dW2 = h.T @ dout, db2 = dout을 세로로 합, dx = dout @ W2.T. dx는 ReLU에 넘긴다.',
+    why:'W2[k][j]는 샘플마다 h[b][k]만큼 출력 j에 영향을 줬다. 그래서 h와 출력 쪽 gradient를 곱해 샘플에 걸쳐 더한 것이 dW2[k][j]이고, 이 계산이 정확히 h.T @ dout이다. b2는 모든 샘플에 똑같이 더해졌으니 샘플별 gradient를 합친다. dx는 연쇄 법칙대로 gradient를 W2를 거꾸로 통과시킨 것이다.',
+    ifnot:'전치(.T)를 빠뜨리면 shape가 맞지 않는다. 확인 규칙은 dW.shape == W.shape, db.shape == b.shape, dx.shape == x.shape다.',
+    code:['!self.dW = self.x.T @ dout     // (2,2)@(2,3) → (2,3) = W2.shape', '!self.db = dout.sum(axis=0)    // (3,)', '!return dout @ self.W.T        // (2,3)@(3,2) → (2,2) = h.shape'],
+    apply(s){ s.node = [3]; s.eq = 'aff2b'; s.grads.W2 = 'dW2 (2,3)'; s.grads.b2 = 'db2 (3,)'; } },
+  { phase:'Backward', title:'9. ReLU backward: 막았던 칸은 gradient도 막는다',
+    what:'dh에서 forward 때 막았던 칸(mask = True)을 0으로 만든다. 그 결과 da1이 Affine1로 간다.',
+    why:'forward 때 막힌 칸은 입력을 조금 바꿔도 출력이 계속 0이라 loss에 영향을 주지 못한다. 기울기가 0이다. 통과한 칸은 출력 = 입력이라 기울기가 1이고, gradient가 그대로 흐른다. 칸 위치가 같으니 forward의 mask를 그대로 쓰면 된다.',
+    ifnot:'mask를 쓰지 않으면 영향이 없던 칸으로도 gradient가 흘러, W1이 엉뚱한 방향으로 고쳐진다.',
+    code:['!dout = dout.copy(); dout[self.mask] = 0', '!return dout'],
+    apply(s){ s.node = [2]; s.eq = 'relub'; } },
+  { phase:'Backward', title:'10. Affine1 backward: 마지막 gradient까지 모은다',
+    what:'같은 Affine 코드로 dW1 = x.T @ da1, db1 = da1의 세로 합을 구한다. 이제 model.grads에 네 개가 모두 모였다.',
+    why:'층 종류가 같으면 backward 코드도 같다. 각 층은 자기가 저장한 입력과 받은 dout만 알면 되기 때문이다. 이렇게 각 층을 독립된 부품으로 만들면 층을 몇 개 쌓든 reversed(layers) 순서로 backward만 부르면 된다.',
+    ifnot:'model.backward를 부르지 않으면 grads가 0으로 남아, optimizer가 아무것도 고치지 못한다.',
+    code:['!model.backward(criterion.backward())   // training.py TODO 3', 'self.grads["W1"] = self.affine1.dW      // network.py:102 이후'],
+    apply(s){ s.node = [1]; s.eq = 'aff1b'; s.grads.W1 = 'dW1 (3,2)'; s.grads.b1 = 'db1 (2,)'; } },
+  { phase:'Update', title:'11. SGD: gradient 반대 방향으로 조금 고친다',
+    what:'모든 파라미터를 W ← W − lr × dW로 고친다(lr = 0.5). gradient가 음수인 칸은 커지고, 양수인 칸은 작아진다.',
+    why:'gradient는 "loss가 커지는 방향"이다. 그 반대로 조금 움직이면 loss가 줄어든다. 레이어의 affine2.W와 model.params["W2"]는 같은 배열 하나를 가리키므로, 배열 안의 숫자를 직접 바꿔야(-=) 레이어도 새 값으로 forward한다.',
+    ifnot:'params[k] = params[k] − lr * g로 쓰면 새 배열이 생기고 dict만 그것을 가리킨다. 레이어는 옛 배열을 계속 써서 loss가 전혀 줄지 않는다.',
+    code:['!for key in params:', '!    params[key] -= self.lr * grads[key]   // 제자리(in-place) 갱신', 'optimizer.update(model.params, model.grads)   // training.py TODO 4'],
+    apply(s){ s.dir = 'u'; s.node = [1, 3]; s.eq = 'sgd'; s.params = structuredClone(P1); s.pver = '1회 갱신됨'; } },
+  { phase:'Update', title:'12. 다시 forward: loss가 줄었다',
+    what:'고친 파라미터로 같은 배치를 다시 forward하면 loss가 줄고, 두 샘플 모두 정답 칸 확률이 올라간다.',
+    why:'Forward → Loss → Backward → Update를 미니배치마다 반복하는 것이 학습이다. 이 순서는 바꿀 수 없다. backward는 forward가 저장한 값이 있어야 하고, update는 backward가 만든 grads가 있어야 한다. 전체 데이터를 한 바퀴 돌면 1 epoch다.',
+    ifnot:'update를 backward보다 먼저 부르면, 아직 계산하지 않았거나 이전 배치에서 남은 gradient로 고치게 된다.',
+    code:['!logits = model.forward(x_batch, train=True)   // 1 Forward', '!loss = criterion.forward(logits, y_batch)      // 2 Loss', '!model.backward(criterion.backward())          // 3 Backward', '!optimizer.update(model.params, model.grads)   // 4 Update'],
+    apply(s){ s.dir = 'f'; s.node = [0, 1, 2, 3, 4]; s.eq = 'again'; s.losses.push(fmt(F1.loss, 4)); } },
+];
+
+/* ===== 누적 상태 계산 ===== */
+const states = [];
+steps.reduce((prev, st) => { const s = structuredClone(prev); st.apply(s); states.push(s); return s; }, initial);
+
+function codeHTML(lines){
+  return lines.map(l => { const i = l.indexOf('//');
+    return `<span class="ln${l.startsWith('!') ? ' hl' : ''}">` +
+      (i < 0 ? esc(l.replace(/^!/,'')) : esc(l.slice(0,i).replace(/^!/,'')) + `<span class="cm">${esc(l.slice(i))}</span>`) + '</span>'; }).join('');
+}
+
+const NODES = [
+  { t: '입력 x', d: '이미지' }, { t: 'Affine1', d: 'W1, b1' }, { t: 'ReLU', d: 'mask' },
+  { t: 'Affine2', d: 'W2, b2' }, { t: 'Softmax + Loss', d: '확률 · 벌점' },
+];
+const SHAPES = [['(2,3)', '(B,784)'], ['(2,2)', '(B,128)'], ['(2,2)', '(B,128)'], ['(2,3)', '(B,10)']];
+const DIRS = {
+  f: 'Forward → 값이 왼쪽에서 오른쪽으로 흐른다. 각 층은 backward용 재료를 저장한다.',
+  b: '← Backward  gradient가 오른쪽에서 왼쪽으로 흐른다. 각 층은 dout을 받아 dx를 넘긴다.',
+  u: 'Update  Affine 층의 W, b를 gradient 반대 방향으로 고친다.',
+};
+
+function renderEq(s, flash){
+  const area = document.getElementById('eqArea');
+  area.innerHTML = EQ[s.eq](s);
+  if (flash) area.querySelectorAll('[data-out="1"]').forEach(el => el.classList.add('changed'));
+}
+
+function renderStage(s, prev){
+  const cls = s.dir === 'b' ? 'on-b' : s.dir === 'u' ? 'on-u' : 'on-f';
+  const ar = s.dir === 'b' ? '←' : '→';
+  document.getElementById('pipe').innerHTML = NODES.map((n, i) =>
+    `<div class="pnode ${s.node.includes(i) ? cls : ''}"><div class="t">${n.t}</div><div class="d">${n.d}</div></div>` +
+    (i < SHAPES.length ? `<div class="parrow" aria-hidden="true"><span class="ar">${ar}</span><span class="sh">${SHAPES[i][0]}</span><span class="sh">${SHAPES[i][1]}</span></div>` : '')
+  ).join('');
+  const dl = document.getElementById('dirline');
+  dl.className = 'dirline ' + s.dir; dl.textContent = DIRS[s.dir];
+
+  renderEq(s, true);
+
+  const row = (k, v, on, key, cur, old) => {
+    const ch = prev && JSON.stringify(cur) !== JSON.stringify(old) ? ' changed' : '';
+    return `<div class="mrow ${v ? on : ''}${ch}"><span class="k">${k}</span><span class="v${v ? '' : ' empty'}">${v || '비어 있음'}</span></div>`;
+  };
+  const pr = prev || initial;
+  document.getElementById('mem').innerHTML =
+    `<div class="mem-card"><div class="box-title">model.params (학습되는 숫자)</div>${
+      ['W1','b1','W2','b2'].map(k => row(k, `${shapeOf(s.params[k])} · ${s.pver}`, '', k, s.pver, pr.pver)).join('')}</div>` +
+    `<div class="mem-card"><div class="box-title">각 층이 저장해 둔 것 (backward 재료)</div>${
+      Object.keys(s.cache).map(k => row(k, s.cache[k], 'on-f', k, s.cache[k], pr.cache[k])).join('')}</div>` +
+    `<div class="mem-card"><div class="box-title">model.grads (backward 결과)</div>${
+      Object.keys(s.grads).map(k => row('d' + k, s.grads[k], 'on-g', k, s.grads[k], pr.grads[k])).join('')}</div>` +
+    `<div class="mem-card"><div class="box-title">loss 기록</div>${
+      s.losses.length ? s.losses.map((v, i) => row(i === 0 ? '갱신 전' : '1회 갱신 후', v, 'on-f', i, v, pr.losses[i])).join('') : row('loss', null)}</div>`;
+}
+
+document.getElementById('eqArea').addEventListener('click', e => {
+  const b = e.target.closest('button[data-eq]'); if (!b) return;
+  sel[b.dataset.eq] = [+b.dataset.i, +b.dataset.j];
+  renderEq(states[idx], false);
+  const again = document.querySelector(`#eqArea button[data-eq="${b.dataset.eq}"][data-i="${b.dataset.i}"][data-j="${b.dataset.j}"]`);
+  if (again) again.focus();
+});
+document.getElementById('numCheck').textContent = `${fmt(numeric, 6)}, backward ${fmt(dW2[0][0], 6)}`;
+
+/* ===== 컨트롤 ===== */
+const phaseNames = [...new Set(steps.map(s => s.phase))];
+document.getElementById('phases').innerHTML = phaseNames.map(p => `<button type="button" data-p="${p}">${p}</button>`).join('');
+document.getElementById('phases').onclick = e => { const p = e.target.dataset.p; if (p) { stop(); go(steps.findIndex(s => s.phase === p)); } };
+
+let idx = 0, timer = null;
+function go(i){
+  idx = Math.max(0, Math.min(steps.length - 1, i));
+  const st = steps[idx];
+  document.getElementById('stepCount').textContent = `${idx + 1} / ${steps.length}`;
+  document.getElementById('progressBar').style.width = `${(idx + 1) / steps.length * 100}%`;
+  document.querySelectorAll('#phases button').forEach(b => b.classList.toggle('on', b.dataset.p === st.phase));
+  document.getElementById('stepTitle').textContent = st.title;
+  document.getElementById('explain').innerHTML =
+    `<dt>무슨 일이</dt><dd>${st.what}</dd><dt>왜</dt><dd>${st.why}</dd>` +
+    (st.ifnot ? `<dt class="ifnot">안 하면</dt><dd>${st.ifnot}</dd>` : '');
+  const code = document.getElementById('stepCode');
+  code.hidden = !st.code.length; code.innerHTML = codeHTML(st.code);
+  renderStage(states[idx], idx > 0 ? states[idx - 1] : null);
+  document.getElementById('btnFirst').disabled = document.getElementById('btnPrev').disabled = idx === 0;
+  document.getElementById('btnNext').disabled = idx === steps.length - 1;
+}
+function stop(){ clearInterval(timer); timer = null; document.getElementById('btnPlay').textContent = '▶ 자동재생'; }
+document.getElementById('btnFirst').onclick = () => { stop(); go(0); };
+document.getElementById('btnPrev').onclick = () => { stop(); go(idx - 1); };
+document.getElementById('btnNext').onclick = () => { stop(); go(idx + 1); };
+document.getElementById('btnPlay').onclick = () => {
+  if (timer) return stop();
+  if (idx === steps.length - 1) go(0);
+  document.getElementById('btnPlay').textContent = '⏸ 일시정지';
+  timer = setInterval(() => idx >= steps.length - 1 ? stop() : go(idx + 1), 6000);
+};
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select')) return;
+  if (e.key === 'ArrowRight') { stop(); go(idx + 1); }
+  if (e.key === 'ArrowLeft') { stop(); go(idx - 1); }
+});
+go(0);
+</script>
+</body>
+</html>

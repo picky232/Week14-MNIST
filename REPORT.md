@@ -22,50 +22,50 @@ x_batch                       (B, 784) = 128, 784
 
 loss
 -> dlogits                    (B, 10) = 128, 10
--> Affine 2 backward          dW2 / db2 / dx
--> ReLU backward              (B, H)
--> Affine 1 backward          dW1 / db1 / dx
+-> Affine 2 backward          dW2 / db2 / dx = 128, 10 / 10, / 128, 128
+-> ReLU backward              (B, H) = 128, 128
+-> Affine 1 backward          dW1 / db1 / dx = 784, 128 / 128, / 128, 784
 -> optimizer update
 ```
 
 `Forward -> Loss -> Backward -> Update`가 이 순서여야 하는 이유를 설명하세요.
+앞단계가 뒷단계의 재료가 되기때문에 이 순서여야한다
 
 ## 2. 핵심 구현
 
 ### 2.1 Affine
 
-- `x @ W + b`에서 각 배열의 shape: 
-- `dW = x.T @ dout`이 되는 이유:
-- `db`를 batch 방향으로 합산하는 이유:
-- forward 입력을 저장해야 하는 이유:
+- `x @ W + b`에서 각 배열의 shape: x = 128, 784 / W = 784, 128 / b = 128, 
+- `dW = x.T @ dout`이 되는 이유: x의 shape가 dout와 맞지 않아서 전치를 통해서 shape를 맞춰줘야함
+- `db`를 batch 방향으로 합산하는 이유: b는 하나인데 모든 사진 데이터에 전부 더해졌다. 그래서 b가 바뀌면 모든 loss에 영향이 감으로 사진별 기울기를 모두 합산해야한다
+- forward 입력을 저장해야 하는 이유: 역전파에서 dW를 구하려할때 x.T @ dout 연산을 통해서 구함으로 x가 필요함, forward에서 저장안해두면 x를 몰라서 구할 수 없음
 
 ### 2.2 ReLU
-
-- forward에서 저장한 mask:
-- backward에서 gradient가 0이 되는 위치와 이유:
+- forward에서 저장한 mask: 음수, 0이면 True, 양수명 False
+- backward에서 gradient가 0이 되는 위치와 이유: ReLU에서 mask를 저장해둔것에서 True이면 앞층으로 신호를 안보내기 위해서 0으로 동일하게 바꿔줌
 
 ### 2.3 SoftmaxWithLoss
 
-- logits와 확률의 차이:
-- max-shift를 적용한 이유:
-- 모든 logits가 같을 때 loss가 `ln(10)`인 이유:
-- gradient가 `(확률 - 정답 one-hot) / batch_size`가 되는 의미:
+- logits와 확률의 차이: 로짓은 예측값으로 신경망이 내놓은 점수를 의미함, 확률은 점수를 합이 1인 비율로 바꾼것을 말함
+- max-shift를 적용한 이유: exp에서 1000과 같은 값이 들어가면 계산값이 표현가능한 범위를 넘어서 오버플로가 발생함 때문에 max-shift연산으로 최대값이 1이되게 함
+- 모든 logits가 같을 때 loss가 `ln(10)`인 이유: 정답인 확률도 0.1이여서 ln(0.1) = -ln(10)인데 loss는 -ln(확률)이여서 마이너스가 상쇄됨 그래서 ln(10)이나옴
+- gradient가 `(확률 - 정답 one-hot) / batch_size`가 되는 의미: 각 칸의 기울기는 확률 - one-hot임 여기에서 정답칸은 음수임으로 값을 올리는 방향으로 가야함, 오답칸은 양수임으로 내려야함 클수록 많이 틀렸다는 뜻임. loss가 배치 평균이라 샘플당 하나의 몫이 되도록 배치 사이즈로 나눠야함
 
 ### 2.4 SGD와 학습 루프
 
-- gradient 반대 방향으로 이동하는 이유:
-- 파라미터를 제자리에서 갱신해야 하는 이유:
-- 한 미니배치에서 실행한 네 단계:
+- gradient 반대 방향으로 이동하는 이유: gradient는 파라미터를 올렸을때 loss가 늘어나는 방향과 크기를 알려줌. 양수면 올리고, 음수면 늘려야함 그래서 반대방향으로 이동해야 loss가 줄어듬
+- 파라미터를 제자리에서 갱신해야 하는 이유: 안그러면 새 파라미터 배열에서 갱신한 상태가 되서 실제 신경망에는 갱신전 배열이 그대로 들어가있음
+- 한 미니배치에서 실행한 네 단계: forward -> loss -> backward -> Update
 
 ## 3. 검증 결과
 
 | 검증 | 실행 조건 | 결과 | 무엇을 확인했는가 |
 | --- | --- | --- | --- |
-| 작은 배열 단위 테스트 | 각 함수 |  | 값과 shape |
-| 초기 loss | `ln(10)`과 비교 |  | 출력층 forward |
-| gradient check | 최대 상대 오차 |  | backward 수학적 일치 |
-| 학습 Smoke | 인공 데이터 |  ->  | 네 단계 연결과 parameter 변화 |
-| 전체 테스트 | `pytest tests/ -v` |  | 전체 불변조건 |
+| 작은 배열 단위 테스트 | 각 함수 | 28passed | 값과 shape |
+| 초기 loss | `ln(10)`과 비교 | 2.4359 | 출력층 forward |
+| gradient check | 최대 상대 오차 | 0.0 | backward 수학적 일치 |
+| 학습 Smoke | 인공 데이터 |  1.650 -> 0.007 | 네 단계 연결과 parameter 변화 |
+| 전체 테스트 | `pytest tests/ -v` | 36 passed | 전체 불변조건 |
 
 인공 데이터 정확도 검사는 학습 연결을 확인하는 테스트일 뿐 MNIST 성능 목표가 아닙니다.
 
@@ -73,14 +73,14 @@ loss
 
 | 항목 | 값 |
 | --- | --- |
-| hidden size |  |
-| optimizer / learning rate |  |
-| epochs / batch size |  |
-| 파라미터 수 |  |
-| 첫 epoch loss |  |
-| 마지막 epoch loss |  |
-| 관찰한 정확도 |  |
-| 실행 시간 |  |
+| hidden size | 128(뉴런 개수) |
+| optimizer / learning rate | SGD / 0.1 |
+| epochs / batch size | 10 / 128 |
+| 파라미터 수 | 101,770 |
+| 첫 epoch loss | 0.4561 |
+| 마지막 epoch loss | 0.0903 |
+| 관찰한 정확도 | 97.05% |
+| 실행 시간 | 12.7s |
 
 정확도는 실행 상태를 관찰하기 위한 값이며 제출 통과 기준이 아닙니다. 학습 전후 예측이 어떻게 달라졌는지 한두 문장으로 적으세요.
 
@@ -88,8 +88,7 @@ loss
 
 | 증상 | 처음 세운 가설 | 확인한 최소 입력 | 실제 원인 | 수정 후 검증 |
 | --- | --- | --- | --- | --- |
-|  |  |  |  |  |
-|  |  |  |  |  |
+| `SoftmaxWithLoss.forward`의 loss가 기대값 0.408이 아니라 4.22로 나옴 (테스트 4개 실패) | 확률 뽑기 → clip → log 순서가 맞다고 생각함 | --- | `np.clip` 결과를 변수에 안 담고 `dap`를 `self.y_prob`로 덮어씀. `y.T *`로 통과한 건 softmax 행의 합이 1이라 우연이었음 | 한 줄씩 `dap`에 다시 담아 수정, Day 1 테스트 13개 통과 |
 
 ## 6. 참고와 AI 사용 기록
 

@@ -1,0 +1,67 @@
+/* ===== 전체 설계도 탭: 색은 template 의 변수만 쓴다 ===== */
+/* 탭: crumb 옆에 붙는 두 칸짜리 선택 단추 */
+.head .crumb{display:inline-block;vertical-align:middle}
+.tabs{display:inline-flex;gap:3px;margin-left:12px;padding:3px;vertical-align:middle;border:1.3px solid var(--ink-2);border-radius:9px;background:var(--btn);box-shadow:0 1.5px 0 var(--drop-2)}
+.tabs button{height:24px;padding:0 11px;border-radius:6px;font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.tabs button:hover{background:var(--btn-hover)}
+.tabs button[aria-selected=true]{background:var(--green);color:var(--ink);box-shadow:inset 0 1px 0 var(--lift)}
+@media (max-width:640px){.head .crumb{display:block}.tabs{display:flex;width:max-content;margin:8px 0 0}}
+
+/* 설계도에서만 보이는 것 / 단계 화면에서만 보이는 것 */
+.app:not(.is-map) :is(#situ,#mapCard,#hudMap,#mapLog){display:none!important}
+.is-map :is(.nav,.hint,#goals,#guide,.timeline,#hud,.load__amount,#ledger){display:none!important}
+#ga{pointer-events:none}
+
+/* 상황 단추: 제목 줄 오른쪽에 묶음 칩, 고른 묶음의 단추만 한 줄(좁으면 가로 스크롤) */
+.situ{margin-top:12px;padding:10px 14px 12px;background:var(--card)}
+.situ__head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.situ__head .eyebrow{font-size:11.5px;color:var(--muted)}
+.situ__grps{display:flex;gap:5px;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.situ__grps button{display:inline-flex;align-items:center;flex:none;height:26px;padding:0 10px;border:1.3px solid var(--ink-2);border-radius:7px;background:var(--btn);box-shadow:0 1.5px 0 var(--drop-2);font-size:11px;font-weight:600;white-space:nowrap}
+.situ__grps button:hover{background:var(--btn-hover)}
+.situ__grps button[aria-pressed=true]{background:var(--green)}
+.situ__grps button[data-cur]::before{content:"";width:6px;height:6px;margin-right:5px;border-radius:50%;background:var(--ink)}   /* 지금 상황이 이 묶음에 있다 */
+.situ__set{display:grid;grid-auto-flow:column;grid-template-rows:auto;grid-auto-columns:max-content;gap:6px;margin-top:7px;padding-bottom:4px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.situ__set button{height:32px;padding:0 10px;border:1.3px solid var(--ink-2);border-radius:8px;background:var(--btn);box-shadow:0 1.5px 0 var(--drop-2);font-size:11.5px;font-weight:600;white-space:nowrap}
+.situ__set button:hover{background:var(--btn-hover)} .situ__set button:active{transform:translateY(1px);box-shadow:0 .5px 0 var(--drop-2)}
+.situ__set button[aria-pressed=true]{background:var(--green)}
+@media (min-width:641px) and (max-width:1199.98px){.situ__set{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:0}}
+@media (min-width:1200px){
+  .situ__set{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-columns:auto;margin-top:5px;padding-bottom:0;overflow:visible}
+  .situ__grps button{height:20px;padding:0 9px}
+  .situ__set button{height:36px;padding:0 6px;line-height:1.2;white-space:normal}
+}
+
+/* 무대: 누를 수 있는 부품과 고른 부품 */
+.is-map .is-pick{cursor:pointer}
+.is-map .is-pick:hover{filter:brightness(1.07)}
+.is-picked{filter:drop-shadow(0 0 5px var(--good))}
+.is-map .is-picked .outline{stroke:var(--good);stroke-width:3.4}
+.is-map .is-picked .p-face{stroke:var(--good);stroke-width:2.6}
+
+/* 오른쪽 카드: 한 화면에 들어가도록 기존 guide 보다 조금 촘촘하게 */
+.mapcard:focus{outline:0}
+.mapcard .guide__title{margin:10px 0 7px;font-size:17px}
+.mapcard .guide__body{gap:6px;font-size:12.3px;line-height:1.55}
+.mapcard .changes{margin-top:9px}
+.mapcard .changes ul{margin-top:5px;gap:3px}
+.mapcard .changes li{font-size:11.8px}
+.mapcard .changes code{flex:none;font-size:10.8px}
+.mapcard .callout{margin-top:8px;padding:8px 11px 9px}
+.mapcard .callout__icon{display:none}   /* 글줄 폭을 아끼려고 아이콘은 뺀다. 색과 제목으로 구별된다 */
+.mapcard .callout p{font-size:11.8px;line-height:1.5}
+.mapact{display:flex;gap:8px;margin-top:11px}
+.mapact button{height:34px;font-size:12px}
+.mapparts{margin-top:12px;padding-top:9px;border-top:1px solid var(--line)}
+.mapparts__set{display:flex;flex-wrap:wrap;gap:5px}
+.mapparts button{height:26px;padding:0 9px;border:1.3px solid var(--ink-2);border-radius:7px;background:var(--btn);box-shadow:0 1.5px 0 var(--drop-2);font-size:11px;font-weight:600}
+.mapparts button:hover{background:var(--btn-hover)}
+.mapparts button[aria-pressed=true]{background:var(--green)}
+.mapnote{margin-top:6px;font-size:10.5px;color:var(--muted)}
+#mapLog .list li .mk{margin-top:2px}
+/* 최근 응답에 걸린 시간 */
+.latset{display:flex;flex-wrap:nowrap;gap:4px;margin:7px 0 11px;min-height:21px;overflow:hidden}
+.latp{flex:none;padding:1px 7px;border:1px solid var(--line-strong);border-radius:99px;background:var(--pill);font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.latp--ok{background:var(--pill-ok)} .latp--warn{background:var(--pill-warn)} .latp--bad{background:var(--red);color:var(--red-ink)}
+.mapparts summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--muted)} .mapparts[open] summary{margin-bottom:7px}
+.codeline{margin:-4px 0 10px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums} .codeline b{color:var(--ink)}
